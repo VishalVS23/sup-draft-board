@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <title>Sup Draft Board</title>
+    <script>
+      // Apply the saved light/dark theme before the page draws, so dark mode doesn't flash white.
+      // (App.tsx takes over once it loads.)
+      try {
+        var t = (JSON.parse(localStorage.getItem('supDraft.settings') || '{}') || {}).theme || 'system';
+        var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

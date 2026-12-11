@@ -74,6 +74,7 @@ the title, and the picking order. Check that every shift is there, fix the year 
   Shifts renumber 1..N across the week automatically, and changed or added cells show yellow.
 - **Undo/Redo**: the buttons, or Ctrl+Z / Ctrl+Y.
 - **A− / A+** change the text size for screen-sharing.
+- **☾ / ☀** switches dark and light mode. Settings → General → Theme can also follow your computer's setting.
 
 ### 3. Officials tab
 - **Create / Re-sync official slots** makes a game slot for every sup shift whose sport needs officials

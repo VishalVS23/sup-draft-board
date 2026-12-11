@@ -136,6 +136,8 @@ export interface Settings {
   /** Times without AM/PM are treated as PM. */
   assumePM: boolean;
   fontSize: number;
+  /** Color theme. "system" follows the computer's light/dark setting. */
+  theme: 'system' | 'light' | 'dark';
   /** WhenToWork names + nicknames, keyed by Person.id (sups and officials). */
   people: Record<string, PersonSettings>;
   /** Officials roster: short names (their full names/aliases live in `people` under "o:<name>"). */

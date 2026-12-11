@@ -91,6 +91,14 @@ function General({ draft, settings, set, dispatch }: { draft: Draft | null; sett
         <input type="checkbox" checked={settings.assumePM} onChange={(e) => set({ assumePM: e.target.checked })} /> Times without AM/PM are PM
       </label>
       <label>
+        Theme
+        <select value={settings.theme} onChange={(e) => set({ theme: e.target.value as Settings['theme'] })}>
+          <option value="system">Same as my computer</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      <label>
         Text size: {settings.fontSize}px
         <input type="range" min={12} max={28} value={settings.fontSize} onChange={(e) => set({ fontSize: Number(e.target.value) })} />
       </label>

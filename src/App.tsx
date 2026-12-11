@@ -39,6 +39,18 @@ export default function App() {
   useEffect(() => saveDraft(draft), [draft]);
   useEffect(() => void (document.documentElement.style.fontSize = `${settings.fontSize}px`), [settings.fontSize]);
 
+  // ---- Light / dark mode ----
+  // "system" follows the computer's setting (and updates live if it changes).
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => setSystemDark(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  const dark = settings.theme === 'dark' || (settings.theme === 'system' && systemDark);
+  useEffect(() => void (document.documentElement.dataset.theme = dark ? 'dark' : 'light'), [dark]);
+
   // ---- Derived data (recomputed when the draft or settings change) ----
   const officialsRoster = useMemo(() => officialPeople(settings), [settings]);
   const numbers = useMemo(() => (draft ? shiftNumbers(draft) : new Map<string, number>()), [draft]);
@@ -191,6 +203,7 @@ export default function App() {
           <button disabled={!hist.future.length} onClick={() => dispatch({ type: 'redo' })} title="Ctrl+Y">↷ Redo</button>
           <button onClick={() => setSettings({ ...settings, fontSize: Math.max(12, settings.fontSize - 2) })} title="Smaller text">A−</button>
           <button onClick={() => setSettings({ ...settings, fontSize: Math.min(28, settings.fontSize + 2) })} title="Bigger text">A+</button>
+          <button onClick={() => setSettings({ ...settings, theme: dark ? 'light' : 'dark' })} title={dark ? 'Light mode' : 'Dark mode'}>{dark ? '☀' : '☾'}</button>
           <button onClick={() => setModal('settings')}>Settings</button>
           <label className="button" title="Start over with a new draft file">
             New file
