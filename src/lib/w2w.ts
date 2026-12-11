@@ -1,0 +1,95 @@
+// WhenToWork import CSV: ONE ROW PER PERSON PER SHIFT, sups and officials together.
+// Empty official boxes can be exported as open (unassigned) shifts.
+import type { Draft, Settings, W2WColumn, W2WField } from '../types';
+import { assignments, fillTemplate, officialNumbers, positionFor, shiftNumbers, slotRange, sortedOfficials, sportCode } from './draft';
+import { DAY_NAMES, dateForDay, formatDate, formatTime, hoursOf, parseTimeRange, type TimeRange } from './time';
+import { fullNameFor } from './roster';
+
+export type W2WRow = Record<W2WField, string>;
+
+export function effectiveYear(settings: Settings): number {
+  return settings.year ?? new Date().getFullYear();
+}
+
+/** Build every import row: sup rows (in shift order), then official rows (by day/time). */
+export function buildW2WRows(draft: Draft, settings: Settings): W2WRow[] {
+  const year = effectiveYear(settings);
+  const list = assignments(draft, settings);
+  const rows: W2WRow[] = [];
+  const { w2w } = settings;
+
+  const base = (dayIndex: number, range: TimeRange | null, sport: string, facility: string, number: string) => {
+    const vals = { sport, sportCode: sportCode(sport, settings), facility, number, day: DAY_NAMES[dayIndex] };
+    return {
+      vals,
+      row: {
+        date: draft.start ? formatDate(dateForDay(draft.start, dayIndex, year), w2w.dateFormat) : '',
+        start: range ? formatTime(range.start, w2w.timeFormat) : '',
+        end: range ? formatTime(range.end, w2w.timeFormat) : '',
+        sport, facility, number, day: DAY_NAMES[dayIndex],
+        hours: range ? String(hoursOf(range)) : '',
+        text: '',
+      },
+    };
+  };
+  const employeeOf = (a: (typeof list)[number]) => (a.person ? fullNameFor(a.person, settings) || a.text : a.text);
+
+  // Supervisors: 1 row per person on each shift.
+  const nums = shiftNumbers(draft);
+  for (const day of draft.days)
+    for (const shift of day.shifts) {
+      const { vals, row } = base(day.dayIndex, parseTimeRange(shift.time, settings.assumePM), shift.sport, shift.facility, String(nums.get(shift.id)));
+      for (const a of list.filter((x) => x.role === 'sup' && x.shiftId === shift.id))
+        rows.push({
+          ...row, employee: employeeOf(a), role: 'Supervisor',
+          position: positionFor('sup', shift.sport, settings),
+          description: fillTemplate(w2w.supDescription, vals),
+        });
+    }
+
+  // Officials: 1 row per box (filled boxes = named, empty boxes = open shift if enabled).
+  const onums = officialNumbers(draft, settings);
+  for (const o of sortedOfficials(draft, settings)) {
+    const { vals, row } = base(o.dayIndex, slotRange(o, settings), o.sport, o.facility, onums.get(o.id)!);
+    const common = {
+      ...row, role: 'Official',
+      position: positionFor('official', o.sport, settings),
+      description: fillTemplate(w2w.officialDescription, vals),
+    };
+    o.names.forEach((raw, slot) => {
+      const a = list.find((x) => x.role === 'official' && x.shiftId === o.id && x.slot === slot);
+      if (a) rows.push({ ...common, employee: employeeOf(a) });
+      else if (!raw.trim() && settings.officials.exportOpenSlots) rows.push({ ...common, employee: settings.officials.openEmployee });
+    });
+  }
+  return rows;
+}
+
+/** Drafted names with no WhenToWork name mapping (listed before export). */
+export function missingW2WNames(draft: Draft, settings: Settings): string[] {
+  const missing = new Set<string>();
+  for (const a of assignments(draft, settings))
+    if (!a.person || !fullNameFor(a.person, settings)) missing.add(a.person?.short ?? a.text);
+  return [...missing];
+}
+
+/** Positions used in the export that WhenToWork doesn't know (only if a W2W export was loaded). */
+export function unknownPositions(rows: W2WRow[], settings: Settings): string[] {
+  if (settings.knownPositions.length === 0) return [];
+  const known = new Set(settings.knownPositions.map((p) => p.toLowerCase()));
+  return [...new Set(rows.map((r) => r.position))].filter((p) => !known.has(p.toLowerCase()));
+}
+
+function csvValue(v: string, quoteAll: boolean): string {
+  return quoteAll || /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+const cellOf = (r: W2WRow, c: W2WColumn) => (c.field === 'text' ? c.value ?? '' : r[c.field] ?? '');
+
+/** Turn rows into CSV text using the configured columns (names + order). */
+export function toCSV(rows: W2WRow[], settings: Settings): string {
+  const { columns, quoteAll } = settings.w2w;
+  const lines = [columns.map((c) => csvValue(c.header, quoteAll)).join(',')];
+  for (const r of rows) lines.push(columns.map((c) => csvValue(cellOf(r, c), quoteAll)).join(','));
+  return lines.join('\r\n') + '\r\n';
+}

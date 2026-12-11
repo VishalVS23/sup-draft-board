@@ -1,0 +1,305 @@
+// Sup Draft Board: the main screen. Holds the draft (with undo/redo) and settings, both autosaved.
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import type { Draft, OfficialSlot, Person, Settings, Shift } from './types';
+import { reducer } from './lib/reducer';
+import { parseWorkbookBuffer } from './lib/parseWorkbook';
+import {
+  assignments, defaultOfficialCount, findWarnings, officialNumbers, officialPeople,
+  personStats, shiftNumbers, showsSecondBox, sortedOfficials, upNext,
+} from './lib/draft';
+import { fullNameFor, resolvePerson, suggest } from './lib/roster';
+import { formatTime, parseTimeRange } from './lib/time';
+import { loadDraft, loadSettings, saveDraft, saveOriginal, saveSettings } from './lib/storage';
+import { effectiveYear } from './lib/w2w';
+import { NavContext, type NavApi } from './components/inputs';
+import { SupGrid } from './components/SupGrid';
+import { OfficialsTab } from './components/OfficialsTab';
+import { Sidebar } from './components/Sidebar';
+import { PreviewModal } from './components/PreviewModal';
+import { ExportModal } from './components/ExportModal';
+import { SettingsModal } from './components/SettingsModal';
+
+type Pending = { draft: Draft; notes: string[]; buffer: ArrayBuffer };
+
+export default function App() {
+  const [hist, dispatch] = useReducer(reducer, null, () => ({ past: [], present: loadDraft(), future: [] }));
+  const [settings, setSettingsState] = useState<Settings>(loadSettings);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [tab, setTab] = useState<'sups' | 'officials'>('sups');
+  const [modal, setModal] = useState<'settings' | 'export' | null>(null);
+  const [jump, setJump] = useState('');
+  const draft = hist.present;
+
+  const setSettings = (s: Settings) => {
+    setSettingsState(s);
+    saveSettings(s);
+  };
+
+  // Autosave the draft after every change, and apply the text size.
+  useEffect(() => saveDraft(draft), [draft]);
+  useEffect(() => void (document.documentElement.style.fontSize = `${settings.fontSize}px`), [settings.fontSize]);
+
+  // ---- Derived data (recomputed when the draft or settings change) ----
+  const officialsRoster = useMemo(() => officialPeople(settings), [settings]);
+  const numbers = useMemo(() => (draft ? shiftNumbers(draft) : new Map<string, number>()), [draft]);
+  const slots = useMemo(() => (draft ? sortedOfficials(draft, settings) : []), [draft, settings]);
+  const slotLabels = useMemo(() => (draft ? officialNumbers(draft, settings) : new Map<string, string>()), [draft, settings]);
+  const all = useMemo(() => (draft ? assignments(draft, settings) : []), [draft, settings]);
+  const warnings = useMemo(() => (draft ? findWarnings(draft, settings) : []), [draft, settings]);
+  const supStats = useMemo(() => personStats(all.filter((a) => a.role === 'sup')), [all]);
+  const offStats = useMemo(() => personStats(all.filter((a) => a.role === 'official')), [all]);
+
+  const unknownFor = (role: 'sup' | 'official', stats: Map<string, { shifts: number; hours: number }>) =>
+    [...stats.entries()]
+      .filter(([k]) => k.startsWith('?'))
+      .map(([k, st]) => ({ name: all.find((a) => a.role === role && a.pid === k)?.text ?? k.slice(1), st }));
+
+  // ---- Keyboard navigation between name boxes ----
+  const boxes = useRef(new Map<string, HTMLInputElement>());
+  const draftRef = useRef(draft); // latest draft, for the drop handler below
+  draftRef.current = draft;
+  const order = useRef<string[]>([]);
+  order.current = !draft
+    ? []
+    : tab === 'sups'
+      ? draft.days.flatMap((d) => d.shifts.flatMap((s) => (showsSecondBox(s, draft.supsPerShift) ? [`${s.id}:0`, `${s.id}:1`] : [`${s.id}:0`])))
+      : slots.flatMap((o) => o.names.map((_, i) => `${o.id}:${i}`));
+  const nav = useMemo<NavApi>(() => ({
+    register: (key, el) => (el ? boxes.current.set(key, el) : boxes.current.delete(key)),
+    move: (from, dir) => {
+      const next = order.current[order.current.indexOf(from) + dir];
+      const el = next && boxes.current.get(next);
+      if (el) {
+        el.focus();
+        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      } else boxes.current.get(from)?.blur();
+    },
+    // Drag-and-drop: put the name in the target box. If it came from another box, that box gets
+    // whatever the target had (a swap; or a plain move when the target was empty). One undo step.
+    dropName: (toKey, data) => {
+      const changes = [{ key: toKey, value: data.name }];
+      if (data.fromKey) changes.push({ key: data.fromKey, value: boxValue(draftRef.current, toKey) });
+      dispatch({ type: 'setBoxes', changes });
+    },
+  }), []);
+
+  const jumpTo = () => {
+    const n = Number(jump);
+    const id = [...numbers.entries()].find(([, v]) => v === n)?.[0];
+    const el = id && boxes.current.get(`${id}:0`);
+    if (el) {
+      setTab('sups');
+      el.focus();
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      setJump('');
+    }
+  };
+
+  // Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z). Inside a box you're still typing in, the browser's own undo wins.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || modal) return;
+      const k = e.key.toLowerCase();
+      if (k !== 'z' && k !== 'y') return;
+      if ((e.target as HTMLElement).dataset?.dirty === 'true') return;
+      e.preventDefault();
+      dispatch({ type: k === 'y' || e.shiftKey ? 'redo' : 'undo' });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modal]);
+
+  // ---- Import ----
+  const onFile = async (file: File) => {
+    try {
+      const buffer = await file.arrayBuffer();
+      const res = await parseWorkbookBuffer(buffer.slice(0), file.name);
+      setPending({ ...res, buffer });
+    } catch (e) {
+      alert(`Couldn't read that file: ${(e as Error).message}`);
+    }
+  };
+  const startDraft = () => {
+    if (!pending) return;
+    if (draft && !confirm('Replace the current draft with this file? (Export it first if you need it.)')) return;
+    saveOriginal(pending.buffer);
+    dispatch({ type: 'load', draft: pending.draft });
+    setPending(null);
+    setTab('sups');
+  };
+
+  // ---- Names: autocomplete + normalizing ("ced" -> "Cedrick") ----
+  const supSuggest = (t: string, prefer?: Person['group']) => (draft ? suggest(t, [...draft.roster, ...officialsRoster], settings, prefer) : []);
+  const offSuggest = (t: string) => (draft ? suggest(t, [...officialsRoster, ...draft.roster], settings, 'official') : []);
+  const detail = (p: Person) => fullNameFor(p, settings);
+  const normalizeWith = (people: Person[]) => (t: string) => resolvePerson(t, people, settings)?.short ?? t.trim();
+
+  // ---- Official slots copied from sup shifts ----
+  const slotFromShift = (s: Shift, dayIndex: number): Omit<OfficialSlot, 'id'> => {
+    const r = parseTimeRange(s.time, settings.assumePM);
+    return {
+      dayIndex, sport: s.sport, facility: s.facility,
+      start: r ? formatTime(r.start, 'h:mm A') : '',
+      end: r ? formatTime(r.end, 'h:mm A') : '',
+      names: Array(defaultOfficialCount(s.sport, settings)).fill(''),
+      linkedShiftId: s.id,
+    };
+  };
+  const unlinked = draft
+    ? draft.days.flatMap((d) => d.shifts.filter((s) => !draft.officials.some((o) => o.linkedShiftId === s.id)).map((s) => ({ s, d })))
+    : [];
+
+  if (!draft || pending) {
+    return (
+      <>
+        <ImportScreen onFile={onFile} hasDraft={!!draft} onBack={() => setPending(null)} />
+        {pending && (
+          <PreviewModal
+            draft={pending.draft}
+            notes={pending.notes}
+            year={effectiveYear(settings)}
+            onYear={(y) => setSettings({ ...settings, year: y })}
+            onCancel={() => setPending(null)}
+            onStart={startDraft}
+          />
+        )}
+      </>
+    );
+  }
+
+  const totalShifts = draft.days.reduce((n, d) => n + d.shifts.length, 0);
+  const unfilled = draft.days.reduce((n, d) => n + d.shifts.filter((s) => !s.names.some((x) => x.trim())).length, 0);
+  const openOfficials = draft.officials.reduce((n, o) => n + o.names.filter((x) => !x.trim()).length, 0);
+  const uniqueWarnings = [...new Set(warnings.map((w) => w.message))];
+
+  return (
+    <NavContext.Provider value={nav}>
+      <header className="topbar">
+        <div className="title">
+          <strong>Sup Draft Board</strong>
+          <span className="muted">{draft.title}</span>
+        </div>
+        <nav className="tabs">
+          <button className={tab === 'sups' ? 'active' : ''} onClick={() => setTab('sups')}>Sup draft</button>
+          <button className={tab === 'officials' ? 'active' : ''} onClick={() => setTab('officials')}>Officials</button>
+        </nav>
+        {tab === 'sups' ? (
+          <>
+            <input className="jump" placeholder="Jump to #" value={jump} inputMode="numeric"
+              onChange={(e) => setJump(e.target.value.replace(/\D/g, ''))} onKeyDown={(e) => e.key === 'Enter' && jumpTo()} />
+            <span className={`counter ${unfilled === 0 ? 'done' : ''}`}>{unfilled} of {totalShifts} unfilled</span>
+          </>
+        ) : (
+          <span className={`counter ${openOfficials === 0 ? 'done' : ''}`}>{openOfficials} open official spots</span>
+        )}
+        <div className="actions">
+          <button disabled={!hist.past.length} onClick={() => dispatch({ type: 'undo' })} title="Ctrl+Z">↶ Undo</button>
+          <button disabled={!hist.future.length} onClick={() => dispatch({ type: 'redo' })} title="Ctrl+Y">↷ Redo</button>
+          <button onClick={() => setSettings({ ...settings, fontSize: Math.max(12, settings.fontSize - 2) })} title="Smaller text">A−</button>
+          <button onClick={() => setSettings({ ...settings, fontSize: Math.min(28, settings.fontSize + 2) })} title="Bigger text">A+</button>
+          <button onClick={() => setModal('settings')}>Settings</button>
+          <label className="button" title="Start over with a new draft file">
+            New file
+            <input type="file" accept=".xlsx" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+          </label>
+          <button className="primary" onClick={() => setModal('export')}>Export</button>
+        </div>
+      </header>
+
+      {uniqueWarnings.length > 0 && (
+        <details className="warnings">
+          <summary>⚠ {uniqueWarnings.length} warning{uniqueWarnings.length === 1 ? '' : 's'} (nothing is blocked)</summary>
+          <ul>{uniqueWarnings.map((w) => <li key={w}>{w}</li>)}</ul>
+        </details>
+      )}
+
+      <main className="layout">
+        <div className="board">
+          {tab === 'sups' ? (
+            <SupGrid
+              draft={draft} numbers={numbers} warnings={warnings} dispatch={dispatch}
+              suggest={supSuggest} detail={detail} normalize={normalizeWith([...draft.roster, ...officialsRoster])}
+              onCopyToOfficials={(s, di) => {
+                dispatch({ type: 'addSlot', slot: slotFromShift(s, di) });
+                setTab('officials');
+              }}
+            />
+          ) : (
+            <OfficialsTab
+              draft={draft} slots={slots} labels={slotLabels} warnings={warnings} dispatch={dispatch}
+              suggest={offSuggest} detail={detail} normalize={normalizeWith([...officialsRoster, ...draft.roster])}
+              newSlot={(di) => ({ dayIndex: di, sport: '', facility: '', start: '', end: '', names: Array(settings.officials.defaultCount).fill(''), linkedShiftId: null })}
+              unlinkedSupCount={unlinked.length}
+              onCreateFromSups={() => dispatch({ type: 'addSlots', slots: unlinked.map(({ s, d }) => slotFromShift(s, d.dayIndex)) })}
+            />
+          )}
+        </div>
+        {tab === 'sups' ? (
+          <Sidebar
+            title="Picking order"
+            groups={[
+              { label: 'Returners', people: draft.roster.filter((p) => p.group === 'returner') },
+              { label: 'New kids', people: draft.roster.filter((p) => p.group === 'new') },
+              { label: 'Added', people: draft.roster.filter((p) => p.group === 'extra') },
+            ]}
+            stats={supStats}
+            next={upNext(draft, supStats)}
+            unknown={unknownFor('sup', supStats)}
+          />
+        ) : (
+          <Sidebar
+            title="Officials"
+            groups={[{ label: officialsRoster.length ? 'Roster' : 'Add officials in Settings → Roster', people: officialsRoster }]}
+            stats={offStats}
+            unknown={unknownFor('official', offStats)}
+          />
+        )}
+      </main>
+
+      {modal === 'settings' && (
+        <SettingsModal draft={draft} settings={settings} onSettings={setSettings} dispatch={dispatch} onClose={() => setModal(null)} />
+      )}
+      {modal === 'export' && (
+        <ExportModal draft={draft} settings={settings} onSettings={setSettings} onOpenSettings={() => setModal('settings')} onClose={() => setModal(null)} />
+      )}
+    </NavContext.Provider>
+  );
+}
+
+/** Current text of a name box, from its key "<shift or slot id>:<box index>". */
+function boxValue(draft: Draft | null, key: string): string {
+  if (!draft) return '';
+  const i = key.lastIndexOf(':');
+  const id = key.slice(0, i), idx = Number(key.slice(i + 1));
+  for (const d of draft.days) {
+    const s = d.shifts.find((x) => x.id === id);
+    if (s) return s.names[idx] ?? '';
+  }
+  return draft.officials.find((o) => o.id === id)?.names[idx] ?? '';
+}
+
+function ImportScreen({ onFile, hasDraft, onBack }: { onFile: (f: File) => void; hasDraft: boolean; onBack: () => void }) {
+  const [over, setOver] = useState(false);
+  return (
+    <div className="import">
+      <h1>Sup Draft Board</h1>
+      <label
+        className={`drop ${over ? 'over' : ''}`}
+        onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          const f = e.dataTransfer.files[0];
+          if (f) onFile(f);
+        }}
+      >
+        <strong>Drop the blank draft .xlsx here</strong>
+        <span>or click to choose the file</span>
+        <input type="file" accept=".xlsx" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+      </label>
+      <p className="muted">Everything stays in this browser and is saved automatically. Nothing is uploaded.</p>
+      {hasDraft && <button onClick={onBack}>← Back to the current draft</button>}
+    </div>
+  );
+}

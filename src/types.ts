@@ -1,0 +1,150 @@
+// Shared data types for the whole app.
+// A "Draft" is everything about one week's draft. It is what gets autosaved and undone/redone.
+// "Settings" are your preferences (export format, roster mapping...). They carry over from week to week.
+
+export type Group = 'returner' | 'new' | 'extra' | 'official';
+
+/** One person: a sup from the "Picking Order" list in column R, or an official from Settings. */
+export interface Person {
+  /** Stable id. Sups: the column-R name lower-cased. Officials: "o:" + short name lower-cased. */
+  id: string;
+  /** Name as written in column R (or the official's short name). */
+  sheetName: string;
+  /** Short first name written into the Sup cell, e.g. "Cedrick". */
+  short: string;
+  group: Group;
+  /** Excel row of the name in column R (null for people not from the sheet). */
+  row: number | null;
+}
+
+/** Which editable fields of a shift were changed during the meeting (highlighted yellow on export). */
+export interface ChangedFields {
+  sport?: boolean;
+  facility?: boolean;
+  time?: boolean;
+}
+
+/** A supervisor shift from the director's sheet. */
+export interface Shift {
+  id: string;
+  sport: string;
+  facility: string;
+  /** Time exactly as typed, e.g. "6:30 - 10:00". Parsed when needed. */
+  time: string;
+  /** names[0] = first box, names[1] = second box ('' when empty). */
+  names: [string, string];
+  /** In 1-person mode: has the "+ add 2nd person" box been opened for this shift? */
+  second: boolean;
+  /** True if this shift was added during the meeting. */
+  isNew: boolean;
+  changed: ChangedFields;
+  /** Excel row this shift came from (null if added). */
+  origRow: number | null;
+}
+
+/** A referee/official game slot (Officials tab). One name box per official needed. */
+export interface OfficialSlot {
+  id: string;
+  dayIndex: number;
+  sport: string;
+  facility: string;
+  /** e.g. "6:15" and "8:45" (PM assumed unless AM/PM typed). */
+  start: string;
+  end: string;
+  /** One entry per official box; '' = still open. */
+  names: string[];
+  /** The sup shift this slot was copied from (its # is used in the description). */
+  linkedShiftId: string | null;
+}
+
+export interface Day {
+  /** 0 = Sunday ... 6 = Saturday. */
+  dayIndex: number;
+  name: string;
+  /** Where the block lives in the sheet. */
+  headerRow: number;
+  /** First column of the 5-column block (2 = column B). */
+  col: number;
+  /** Last row that belonged to this block (a shift or a black-filled row). */
+  lastRow: number;
+  /** Furthest row we may write to (row before the next header), or null if unlimited. */
+  maxRow: number | null;
+  /** True once a shift was added to or deleted from this day: the block gets rewritten on export. */
+  structureChanged: boolean;
+  shifts: Shift[];
+}
+
+export interface Draft {
+  version: 2;
+  fileName: string;
+  sheetName: string;
+  title: string;
+  /** First date in the title, e.g. "Sunday 9/6": month 9, day 6, dayIndex 0. */
+  start: { month: number; day: number; dayIndex: number } | null;
+  days: Day[];
+  roster: Person[];
+  /** Column of the "Picking Order" names (R = 18); the "p" marks go one column left. */
+  rosterCol: number | null;
+  /** 1 (default) or 2 supervisors per shift. */
+  supsPerShift: 1 | 2;
+  officials: OfficialSlot[];
+}
+
+export type W2WField =
+  | 'employee' | 'date' | 'start' | 'end' | 'position' | 'description'
+  | 'sport' | 'facility' | 'number' | 'day' | 'hours' | 'role' | 'text';
+
+export interface W2WColumn {
+  header: string;
+  field: W2WField;
+  /** Only used when field = 'text': a fixed value written in every row. */
+  value?: string;
+}
+
+export interface PersonSettings {
+  /** Full name exactly as it appears in WhenToWork. */
+  fullName: string;
+  /** Nicknames, e.g. ["Ced"]. */
+  aliases: string[];
+}
+
+/** Position name for one role: a per-sport override, else the default (may use {sport} / {sportCode}). */
+export interface PositionRule {
+  default: string;
+  bySport: Record<string, string>;
+}
+
+export interface Settings {
+  /** Year used for dates. null = current year. */
+  year: number | null;
+  /** Times without AM/PM are treated as PM. */
+  assumePM: boolean;
+  fontSize: number;
+  /** WhenToWork names + nicknames, keyed by Person.id (sups and officials). */
+  people: Record<string, PersonSettings>;
+  /** Officials roster: short names (their full names/aliases live in `people` under "o:<name>"). */
+  officialsRoster: string[];
+  /** Sport name -> short code, e.g. "Flag Football" -> "FFB" (used by {sportCode}). */
+  sportCodes: Record<string, string>;
+  positions: { sup: PositionRule; official: PositionRule };
+  /** Position names seen in a WhenToWork export (used to check spelling). */
+  knownPositions: string[];
+  officials: {
+    /** Officials needed per slot when a slot is created, by sport (contains-match). */
+    countBySport: Record<string, number>;
+    defaultCount: number;
+    /** Export empty official boxes as open (unassigned) shifts. */
+    exportOpenSlots: boolean;
+    /** Employee value for open shifts (blank = unassigned in WhenToWork). */
+    openEmployee: string;
+  };
+  w2w: {
+    columns: W2WColumn[];
+    dateFormat: string;
+    timeFormat: string;
+    /** Wrap every CSV value in double quotes. */
+    quoteAll: boolean;
+    supDescription: string;
+    officialDescription: string;
+  };
+}

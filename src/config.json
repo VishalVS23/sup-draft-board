@@ -1,0 +1,46 @@
+{
+  "year": null,
+  "assumePM": true,
+  "fontSize": 18,
+  "people": {},
+  "officialsRoster": [],
+  "sportCodes": {
+    "Flag Football": "FFB",
+    "Basketball": "BB",
+    "Soccer": "SOC",
+    "Volleyball": "VB",
+    "Softball": "SB",
+    "Dodgeball": "DB"
+  },
+  "positions": {
+    "sup": { "default": "IM Supervisor", "bySport": {} },
+    "official": { "default": "{sportCode} Official", "bySport": {} }
+  },
+  "knownPositions": [],
+  "officials": {
+    "countBySport": {
+      "Basketball": 6,
+      "Flag Football": 4,
+      "Soccer": 3,
+      "Volleyball": 2
+    },
+    "defaultCount": 2,
+    "exportOpenSlots": true,
+    "openEmployee": ""
+  },
+  "w2w": {
+    "columns": [
+      { "header": "employee name", "field": "employee" },
+      { "header": "date", "field": "date" },
+      { "header": "start time", "field": "start" },
+      { "header": "end time", "field": "end" },
+      { "header": "position name", "field": "position" },
+      { "header": "shift description", "field": "description" }
+    ],
+    "dateFormat": "MM/DD/YYYY",
+    "timeFormat": "h:mm A",
+    "quoteAll": true,
+    "supDescription": "{facility} - Shift {number}",
+    "officialDescription": "{facility} - Shift {number}"
+  }
+}

@@ -1,0 +1,219 @@
+// Calculations on a Draft: shift numbers, who is on what, hours, warnings, Sup cell text, positions.
+import type { Draft, OfficialSlot, Person, PositionRule, Settings, Shift } from '../types';
+import { DAY_NAMES, hoursOf, overlaps, parseTimeRange, type TimeRange } from './time';
+import { fullNameFor, resolvePerson } from './roster';
+
+/** Sup shift numbers 1..N across the week (Sunday first), in the order shifts appear. */
+export function shiftNumbers(draft: Draft): Map<string, number> {
+  const map = new Map<string, number>();
+  let n = 1;
+  for (const d of draft.days) for (const s of d.shifts) map.set(s.id, n++);
+  return map;
+}
+
+/** Official slots sorted by day, then start time. */
+export function sortedOfficials(draft: Draft, settings: Settings): OfficialSlot[] {
+  const startOf = (o: OfficialSlot) => slotRange(o, settings)?.start ?? 9999;
+  return [...draft.officials].sort((a, b) => a.dayIndex - b.dayIndex || startOf(a) - startOf(b));
+}
+
+/**
+ * Label used as "shift #" for each official slot: the sup shift's number if the slot was
+ * copied from one, otherwise "O1", "O2"... for slots added by hand.
+ */
+export function officialNumbers(draft: Draft, settings: Settings): Map<string, string> {
+  const sup = shiftNumbers(draft);
+  const map = new Map<string, string>();
+  let n = 1;
+  for (const o of sortedOfficials(draft, settings)) {
+    const linked = o.linkedShiftId ? sup.get(o.linkedShiftId) : undefined;
+    map.set(o.id, linked !== undefined ? String(linked) : `O${n++}`);
+  }
+  return map;
+}
+
+export function slotRange(o: OfficialSlot, settings: Settings): TimeRange | null {
+  return parseTimeRange(`${o.start} - ${o.end}`, settings.assumePM);
+}
+
+/** Names actually typed on a sup shift (1 or 2 of them). */
+export function peopleOn(shift: Shift): string[] {
+  return shift.names.map((n) => n.trim()).filter(Boolean);
+}
+
+/** Is the second name box visible for this shift? */
+export function showsSecondBox(shift: Shift, supsPerShift: 1 | 2): boolean {
+  return supsPerShift === 2 || shift.second || shift.names[1].trim() !== '';
+}
+
+/** Officials roster (from Settings) as Person objects. */
+export function officialPeople(settings: Settings): Person[] {
+  return settings.officialsRoster.map((short) => ({
+    id: `o:${short.trim().toLowerCase()}`,
+    sheetName: short.trim(),
+    short: short.trim(),
+    group: 'official' as const,
+    row: null,
+  }));
+}
+
+/** One person in one box (a sup shift box or an official box). */
+export interface Assignment {
+  role: 'sup' | 'official';
+  dayIndex: number;
+  /** Shift id or official slot id. */
+  shiftId: string;
+  slot: number;
+  /** "12" for sup shift 12; official slots use their label ("12" or "O3"). */
+  number: string;
+  sport: string;
+  facility: string;
+  text: string;
+  person: Person | null;
+  /** Person id, or "?name" for names not on any roster. Used for counts/hours. */
+  pid: string;
+  /** Identifies the human across rosters (WhenToWork name if known). Used for overlaps. */
+  who: string;
+  range: TimeRange | null;
+}
+
+export function assignments(draft: Draft, settings: Settings): Assignment[] {
+  const nums = shiftNumbers(draft);
+  const onums = officialNumbers(draft, settings);
+  const officials = officialPeople(settings);
+  const out: Assignment[] = [];
+
+  const make = (role: Assignment['role'], text: string, rest: Omit<Assignment, 'role' | 'text' | 'person' | 'pid' | 'who'>) => {
+    // Sup boxes look in the sup roster first; official boxes in the officials roster first.
+    const order = role === 'sup' ? [...draft.roster, ...officials] : [...officials, ...draft.roster];
+    const person = resolvePerson(text, order, settings);
+    const pid = person ? person.id : `?${text.toLowerCase()}`;
+    const full = person ? fullNameFor(person, settings).toLowerCase() : '';
+    out.push({ role, text, person, pid, who: full || pid, ...rest });
+  };
+
+  for (const day of draft.days)
+    for (const shift of day.shifts) {
+      const range = parseTimeRange(shift.time, settings.assumePM);
+      shift.names.forEach((raw, slot) => {
+        const text = raw.trim();
+        if (text)
+          make('sup', text, {
+            dayIndex: day.dayIndex, shiftId: shift.id, slot, number: String(nums.get(shift.id)),
+            sport: shift.sport, facility: shift.facility, range,
+          });
+      });
+    }
+  for (const o of sortedOfficials(draft, settings)) {
+    const range = slotRange(o, settings);
+    o.names.forEach((raw, slot) => {
+      const text = raw.trim();
+      if (text)
+        make('official', text, {
+          dayIndex: o.dayIndex, shiftId: o.id, slot, number: onums.get(o.id)!,
+          sport: o.sport, facility: o.facility, range,
+        });
+    });
+  }
+  return out;
+}
+
+export interface PersonStats {
+  shifts: number;
+  hours: number;
+}
+
+/** Shift count and total hours per person (keyed by Assignment.pid). */
+export function personStats(list: Assignment[]): Map<string, PersonStats> {
+  const map = new Map<string, PersonStats>();
+  for (const a of list) {
+    const s = map.get(a.pid) ?? { shifts: 0, hours: 0 };
+    s.shifts++;
+    s.hours += a.range ? hoursOf(a.range) : 0;
+    map.set(a.pid, s);
+  }
+  return map;
+}
+
+export interface Warning {
+  kind: 'overlap' | 'unknown' | 'badTime';
+  shiftId: string;
+  slot?: number;
+  message: string;
+}
+
+const label = (a: Assignment) => (a.role === 'sup' ? `#${a.number}` : `official slot ${a.number}`);
+
+/** Warnings never block anything; they are just shown. */
+export function findWarnings(draft: Draft, settings: Settings): Warning[] {
+  const list = assignments(draft, settings);
+  const out: Warning[] = [];
+  for (const d of draft.days)
+    for (const s of d.shifts)
+      if (s.time.trim() && !parseTimeRange(s.time, settings.assumePM))
+        out.push({ kind: 'badTime', shiftId: s.id, message: `${d.name}: can't read the time "${s.time}"` });
+  for (const o of draft.officials)
+    if ((o.start.trim() || o.end.trim()) && !slotRange(o, settings))
+      out.push({ kind: 'badTime', shiftId: o.id, message: `${DAY_NAMES[o.dayIndex]} official slot: can't read "${o.start} - ${o.end}"` });
+
+  for (const a of list)
+    if (!a.person)
+      out.push({ kind: 'unknown', shiftId: a.shiftId, slot: a.slot, message: `${label(a)}: "${a.text}" is not on the roster` });
+
+  for (let i = 0; i < list.length; i++)
+    for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j];
+      if (a.who !== b.who || a.dayIndex !== b.dayIndex || !a.range || !b.range) continue;
+      if (!overlaps(a.range, b.range)) continue;
+      const name = a.person?.short ?? a.text;
+      const msg = a.shiftId === b.shiftId
+        ? `${label(a)}: ${name} is in two boxes`
+        : `${name} has overlapping shifts on ${DAY_NAMES[a.dayIndex]}: ${label(a)} and ${label(b)}`;
+      out.push({ kind: 'overlap', shiftId: a.shiftId, slot: a.slot, message: msg });
+      out.push({ kind: 'overlap', shiftId: b.shiftId, slot: b.slot, message: msg });
+    }
+  return out;
+}
+
+/**
+ * Text for the Sup cell: the short first name, or "Name/Name" for two people.
+ * Names not on the roster are written as typed.
+ */
+export function supCellText(shift: Shift, roster: Person[], settings: Settings): string {
+  return peopleOn(shift)
+    .map((n) => resolvePerson(n, roster, settings)?.short ?? n)
+    .join('/');
+}
+
+/** Officials needed for a new slot: first sport rule whose name is contained in the sport. */
+export function defaultOfficialCount(sport: string, settings: Settings): number {
+  const s = sport.toLowerCase();
+  for (const [name, n] of Object.entries(settings.officials.countBySport))
+    if (name.trim() && s.includes(name.trim().toLowerCase())) return n;
+  return settings.officials.defaultCount;
+}
+
+/** Short code for a sport, e.g. "Flag Football" -> "FFB". Falls back to the sport as written. */
+export function sportCode(sport: string, settings: Settings): string {
+  const hit = Object.entries(settings.sportCodes).find(([k]) => k.toLowerCase() === sport.trim().toLowerCase());
+  return hit ? hit[1] : sport.trim();
+}
+
+/** WhenToWork position name for a role + sport. Per-sport override wins over the default. */
+export function positionFor(role: 'sup' | 'official', sport: string, settings: Settings): string {
+  const rule: PositionRule = settings.positions[role];
+  const hit = Object.entries(rule.bySport).find(([k]) => k.trim().toLowerCase() === sport.trim().toLowerCase());
+  if (hit && hit[1].trim()) return hit[1].trim();
+  return fillTemplate(rule.default, { sport: sport.trim(), sportCode: sportCode(sport, settings) });
+}
+
+/** Who should pick next: first person in picking order with no shift yet (a guide only). */
+export function upNext(draft: Draft, stats: Map<string, PersonStats>): Person | null {
+  const ordered = [...draft.roster.filter((p) => p.group === 'returner'), ...draft.roster.filter((p) => p.group !== 'returner')];
+  return ordered.find((p) => !stats.has(p.id)) ?? null;
+}
+
+/** Fill {placeholders} in a template like "{facility} - Shift {number}". */
+export function fillTemplate(tpl: string, values: Record<string, string | number>): string {
+  return tpl.replace(/\{(\w+)\}/g, (m, k: string) => (k in values ? String(values[k]) : m));
+}
