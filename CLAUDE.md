@@ -39,4 +39,3 @@ The README has user docs and a code map.
 - Sport registry rows/refs come from the user (3v3 0, BVB 0, IN SOC 2, FFB=7on7 3). Outdoor soccer and 4on4 FFB
   rows are not added yet (refs unknown). W2W position list is hard-coded in `W2W_POSITIONS` (sports.ts).
 - The Settings "unexpected scroll" fix (label→div, internally scrolling modal) was not checked in a browser.
-- GitHub Actions warns that actions/checkout@v4 etc. target the deprecated Node 20. Bump the action versions eventually.
