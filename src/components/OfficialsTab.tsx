@@ -1,14 +1,17 @@
 // Officials tab: referee/official game slots by day. Each slot has one name box per official.
 // Empty boxes are exported to WhenToWork as open shifts (if that setting is on).
 import { useState } from 'react';
-import type { Draft, OfficialSlot, Person } from '../types';
+import type { Draft, OfficialSlot, Person, Settings } from '../types';
 import type { Action } from '../lib/reducer';
 import type { Warning } from '../lib/draft';
 import { DAY_NAMES } from '../lib/time';
-import { CommitInput, NameBox } from './inputs';
+import { refsFor } from '../lib/sports';
+import { CommitInput, NameBox, SportSelect } from './inputs';
+import { SportTag } from './SupGrid';
 
 interface Props {
   draft: Draft;
+  settings: Settings;
   slots: OfficialSlot[]; // already sorted by day/time
   labels: Map<string, string>;
   warnings: Warning[];
@@ -17,23 +20,31 @@ interface Props {
   detail: (p: Person) => string;
   normalize: (text: string) => string;
   newSlot: (dayIndex: number) => Omit<OfficialSlot, 'id'>;
-  onCreateFromSups: () => void;
-  unlinkedSupCount: number;
+  /** Sync slots with Settings → Sports; returns a report to show. */
+  onSync: () => string[];
 }
 
 export function OfficialsTab(props: Props) {
-  const { draft, slots, dispatch, unlinkedSupCount, onCreateFromSups } = props;
+  const { draft, slots, dispatch, onSync } = props;
+  const [report, setReport] = useState<string[]>([]);
   const days = draft.days.length ? draft.days.map((d) => d.dayIndex) : [0, 1, 2, 3, 4, 5];
   return (
     <>
       <div className="officials-bar">
-        <button className="primary" disabled={unlinkedSupCount === 0} onClick={onCreateFromSups}>
-          Create official slots for {unlinkedSupCount} sup shift{unlinkedSupCount === 1 ? '' : 's'}
+        <button className="primary" onClick={() => setReport(onSync())}>
+          {slots.length ? 'Re-sync official slots' : 'Create official slots'}
         </button>
         <span className="muted">
-          Copies each sup shift's time slot (one box per official, count from Settings → Officials). Or add slots by hand below.
+          Makes a slot for every sup shift whose sport needs officials and sets each slot's box count from
+          Settings → Sports &amp; positions. Boxes with names are never removed. Run it again any time (Ctrl+Z undoes it).
         </span>
       </div>
+      {report.length > 0 && (
+        <div className={`alert ${report.length > 1 ? '' : 'info'}`}>
+          <button className="icon right" title="Dismiss" onClick={() => setReport([])}>×</button>
+          <ul>{report.map((r) => <li key={r}>{r}</li>)}</ul>
+        </div>
+      )}
       <div className="grid">
         {days.map((di) => (
           <section className="day" key={di}>
@@ -51,10 +62,11 @@ export function OfficialsTab(props: Props) {
   );
 }
 
-function SlotCard({ slot, labels, warnings, dispatch, suggest, detail, normalize }: Props & { slot: OfficialSlot }) {
+function SlotCard({ slot, settings, labels, warnings, dispatch, suggest, detail, normalize }: Props & { slot: OfficialSlot }) {
   const [editing, setEditing] = useState(!slot.sport && !slot.start);
   const label = labels.get(slot.id);
   const filled = slot.names.filter((n) => n.trim()).length;
+  const need = refsFor(slot, settings);
   const set = (patch: Partial<OfficialSlot>) => dispatch({ type: 'updateSlot', id: slot.id, patch });
   const badTime = warnings.some((x) => x.shiftId === slot.id && x.kind === 'badTime');
 
@@ -63,17 +75,19 @@ function SlotCard({ slot, labels, warnings, dispatch, suggest, detail, normalize
       <div className="card-head">
         <span className="num" title={slot.linkedShiftId ? 'Copied from this sup shift' : 'Added by hand'}>#{label}</span>
         {editing ? (
-          <div className="edit-fields">
+          // Escape closes the editor (the field you were typing in goes back to its saved value).
+          <div className="edit-fields" onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}>
             <CommitInput value={slot.sport} placeholder="Sport" autoFocus onCommit={(v) => set({ sport: v })} />
             <CommitInput value={slot.facility} placeholder="Field / facility" onCommit={(v) => set({ facility: v })} />
             <div className="row2">
               <CommitInput value={slot.start} placeholder="Start 6:15" onCommit={(v) => set({ start: v })} />
               <CommitInput value={slot.end} placeholder="End 8:45" onCommit={(v) => set({ end: v })} />
             </div>
+            <SportSelect item={slot} settings={settings} onPick={(id) => set({ sportId: id })} />
           </div>
         ) : (
           <div className="info" onDoubleClick={() => setEditing(true)}>
-            <span>{slot.sport || '—'}</span>
+            <span>{slot.sport || '—'} <SportTag item={slot} settings={settings} /></span>
             <span className="muted">{slot.facility}</span>
             <span className={`time ${badTime ? 'bad' : ''}`}>{slot.start} - {slot.end}</span>
           </div>
@@ -103,9 +117,16 @@ function SlotCard({ slot, labels, warnings, dispatch, suggest, detail, normalize
             </div>
           );
         })}
-        <button className="link" tabIndex={-1} onClick={() => dispatch({ type: 'addOfficialBox', id: slot.id })}>
-          + official ({filled}/{slot.names.length} filled)
-        </button>
+        {slot.names.length === 0 && need === 0 ? (
+          // Sport needs no officials: just a quiet way to add one anyway.
+          <button className="link muted" tabIndex={-1} onClick={() => dispatch({ type: 'addOfficialBox', id: slot.id })}>
+            no officials needed (+ add one)
+          </button>
+        ) : (
+          <button className="link" tabIndex={-1} onClick={() => dispatch({ type: 'addOfficialBox', id: slot.id })}>
+            + official ({filled}/{slot.names.length} filled{slot.names.length !== need ? `, sport needs ${need}` : ''})
+          </button>
+        )}
       </div>
     </div>
   );

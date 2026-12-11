@@ -1,13 +1,15 @@
 // The weekly sup draft grid: one column per day, one card per shift.
 import { useState } from 'react';
-import type { Draft, Person, Shift } from '../types';
+import type { Draft, Person, Settings, Shift } from '../types';
 import type { Action } from '../lib/reducer';
 import type { Warning } from '../lib/draft';
 import { showsSecondBox } from '../lib/draft';
-import { CommitInput, NameBox } from './inputs';
+import { findSport } from '../lib/sports';
+import { CommitInput, NameBox, SportSelect } from './inputs';
 
 interface Props {
   draft: Draft;
+  settings: Settings;
   numbers: Map<string, number>;
   warnings: Warning[];
   dispatch: (a: Action) => void;
@@ -37,7 +39,7 @@ export function SupGrid(props: Props) {
   );
 }
 
-function ShiftCard({ shift, dayIndex, draft, numbers, warnings, dispatch, suggest, detail, normalize, onCopyToOfficials }: Props & { shift: Shift; dayIndex: number }) {
+function ShiftCard({ shift, dayIndex, draft, settings, numbers, warnings, dispatch, suggest, detail, normalize, onCopyToOfficials }: Props & { shift: Shift; dayIndex: number }) {
   const [editing, setEditing] = useState(shift.isNew && !shift.sport);
   const two = draft.supsPerShift === 2;
   const showSecond = showsSecondBox(shift, draft.supsPerShift);
@@ -69,17 +71,19 @@ function ShiftCard({ shift, dayIndex, draft, numbers, warnings, dispatch, sugges
       <div className="card-head">
         <span className="num">#{num}</span>
         {editing ? (
-          <div className="edit-fields">
+          // Escape closes the editor (the field you were typing in goes back to its saved value).
+          <div className="edit-fields" onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}>
             <CommitInput className={ch('sport')} value={shift.sport} placeholder="Sport" autoFocus
               onCommit={(v) => dispatch({ type: 'editField', shiftId: shift.id, field: 'sport', value: v })} />
             <CommitInput className={ch('facility')} value={shift.facility} placeholder="Facility"
               onCommit={(v) => dispatch({ type: 'editField', shiftId: shift.id, field: 'facility', value: v })} />
             <CommitInput className={ch('time')} value={shift.time} placeholder="6:30 - 10:00"
               onCommit={(v) => dispatch({ type: 'editField', shiftId: shift.id, field: 'time', value: v })} />
+            <SportSelect item={shift} settings={settings} onPick={(id) => dispatch({ type: 'setShiftSport', shiftId: shift.id, sportId: id })} />
           </div>
         ) : (
           <div className="info" onDoubleClick={() => setEditing(true)}>
-            <span className={ch('sport')}>{shift.sport || '—'}</span>
+            <span className={ch('sport')}>{shift.sport || '—'} <SportTag item={shift} settings={settings} /></span>
             <span className={`muted ${ch('facility')}`}>{shift.facility}</span>
             <span className={`time ${ch('time')} ${badTime ? 'bad' : ''}`}>{shift.time}</span>
           </div>
@@ -112,4 +116,12 @@ function ShiftCard({ shift, dayIndex, draft, numbers, warnings, dispatch, sugges
       </div>
     </div>
   );
+}
+
+/** Small note after the sport: the picked registry row, or "?" when the sport isn't in Settings → Sports. */
+export function SportTag({ item, settings }: { item: { sport: string; sportId?: string }; settings: Settings }) {
+  const row = findSport(item, settings);
+  if (!row) return <span className="sport-tag warn" title="Not in Settings → Sports & positions: the default positions will be used">?</span>;
+  if (item.sportId) return <span className="sport-tag" title="Picked in the ✎ editor">→ {row.label}</span>;
+  return null;
 }

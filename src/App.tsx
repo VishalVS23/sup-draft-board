@@ -1,14 +1,14 @@
 // Sup Draft Board: the main screen. Holds the draft (with undo/redo) and settings, both autosaved.
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import type { Draft, OfficialSlot, Person, Settings, Shift } from './types';
+import type { Draft, Person, Settings } from './types';
 import { reducer } from './lib/reducer';
 import { parseWorkbookBuffer } from './lib/parseWorkbook';
 import {
-  assignments, defaultOfficialCount, findWarnings, officialNumbers, officialPeople,
-  personStats, shiftNumbers, showsSecondBox, sortedOfficials, upNext,
+  assignments, findWarnings, officialNumbers, officialPeople,
+  personStats, shiftNumbers, showsSecondBox, slotFromShift, sortedOfficials, upNext,
 } from './lib/draft';
 import { fullNameFor, resolvePerson, suggest } from './lib/roster';
-import { formatTime, parseTimeRange } from './lib/time';
+import { refsFor, resyncSlots } from './lib/sports';
 import { loadDraft, loadSettings, saveDraft, saveOriginal, saveSettings } from './lib/storage';
 import { effectiveYear } from './lib/w2w';
 import { NavContext, type NavApi } from './components/inputs';
@@ -134,20 +134,14 @@ export default function App() {
   const detail = (p: Person) => fullNameFor(p, settings);
   const normalizeWith = (people: Person[]) => (t: string) => resolvePerson(t, people, settings)?.short ?? t.trim();
 
-  // ---- Official slots copied from sup shifts ----
-  const slotFromShift = (s: Shift, dayIndex: number): Omit<OfficialSlot, 'id'> => {
-    const r = parseTimeRange(s.time, settings.assumePM);
-    return {
-      dayIndex, sport: s.sport, facility: s.facility,
-      start: r ? formatTime(r.start, 'h:mm A') : '',
-      end: r ? formatTime(r.end, 'h:mm A') : '',
-      names: Array(defaultOfficialCount(s.sport, settings)).fill(''),
-      linkedShiftId: s.id,
-    };
+  // ---- Official slots ----
+  /** "Sync official slots": add/remove empty boxes to match Settings → Sports, add missing slots. One undo step. */
+  const syncSlots = (): string[] => {
+    if (!draft) return [];
+    const res = resyncSlots(draft, settings);
+    if (res.changed) dispatch({ type: 'setOfficials', officials: res.officials });
+    return res.report;
   };
-  const unlinked = draft
-    ? draft.days.flatMap((d) => d.shifts.filter((s) => !draft.officials.some((o) => o.linkedShiftId === s.id)).map((s) => ({ s, d })))
-    : [];
 
   if (!draft || pending) {
     return (
@@ -217,20 +211,20 @@ export default function App() {
         <div className="board">
           {tab === 'sups' ? (
             <SupGrid
-              draft={draft} numbers={numbers} warnings={warnings} dispatch={dispatch}
+              draft={draft} settings={settings} numbers={numbers} warnings={warnings} dispatch={dispatch}
               suggest={supSuggest} detail={detail} normalize={normalizeWith([...draft.roster, ...officialsRoster])}
               onCopyToOfficials={(s, di) => {
-                dispatch({ type: 'addSlot', slot: slotFromShift(s, di) });
+                // Copied by hand: at least 1 box, even for a sport that normally gets no officials.
+                dispatch({ type: 'addSlot', slot: slotFromShift(s, di, Math.max(1, refsFor(s, settings)), settings.assumePM) });
                 setTab('officials');
               }}
             />
           ) : (
             <OfficialsTab
-              draft={draft} slots={slots} labels={slotLabels} warnings={warnings} dispatch={dispatch}
+              draft={draft} settings={settings} slots={slots} labels={slotLabels} warnings={warnings} dispatch={dispatch}
               suggest={offSuggest} detail={detail} normalize={normalizeWith([...officialsRoster, ...draft.roster])}
               newSlot={(di) => ({ dayIndex: di, sport: '', facility: '', start: '', end: '', names: Array(settings.officials.defaultCount).fill(''), linkedShiftId: null })}
-              unlinkedSupCount={unlinked.length}
-              onCreateFromSups={() => dispatch({ type: 'addSlots', slots: unlinked.map(({ s, d }) => slotFromShift(s, d.dayIndex)) })}
+              onSync={syncSlots}
             />
           )}
         </div>

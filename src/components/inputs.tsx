@@ -3,7 +3,8 @@
 //    jumps to the next box (Shift+Tab goes back). Esc closes the list so you can keep a name as typed.
 //  - CommitInput: a text field that only saves when you leave it or press Enter (one undo step per edit).
 import { createContext, useContext, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
-import type { Person } from '../types';
+import type { Person, Settings, SportRule } from '../types';
+import { matchSportText } from '../lib/sports';
 
 /** What is being dragged: a name, and the box it came from (none when dragged from the sidebar). */
 export interface DragName {
@@ -163,6 +164,8 @@ interface CommitInputProps {
 export function CommitInput({ value, onCommit, placeholder, className, autoFocus }: CommitInputProps) {
   const [text, setText] = useState(value);
   const ref = useRef<HTMLInputElement>(null);
+  // Set when Escape is pressed, so the blur that follows (e.g. the editor closing) doesn't save the discarded text.
+  const cancelled = useRef(false);
   useEffect(() => setText(value), [value]);
   const commit = () => text !== value && onCommit(text.trim());
   return (
@@ -174,14 +177,44 @@ export function CommitInput({ value, onCommit, placeholder, className, autoFocus
       autoFocus={autoFocus}
       data-dirty={text !== value ? 'true' : undefined}
       onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
+      onBlur={() => {
+        if (cancelled.current) cancelled.current = false;
+        else commit();
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           commit();
           ref.current?.blur();
         }
-        if (e.key === 'Escape') setText(value);
+        if (e.key === 'Escape') {
+          cancelled.current = true;
+          setText(value);
+        }
       }}
     />
   );
 }
+
+/**
+ * Dropdown to pick which sport registry row a shift/slot uses (Settings → Sports & positions).
+ * "Auto" = match the sport label (shows what it currently matches). Picking a row is how you tell
+ * 4on4 from 7on7 or Indoor from Outdoor when the label alone doesn't say.
+ */
+export function SportSelect({ item, settings, onPick }: {
+  item: { sport: string; sportId?: string };
+  settings: Settings;
+  onPick: (sportId: string | undefined) => void;
+}) {
+  const auto = matchSportText(item.sport, settings);
+  const picked = item.sportId && settings.sports.some((r) => r.id === item.sportId) ? item.sportId : '';
+  return (
+    <select value={picked} title="Sport / format: decides the WhenToWork position and number of officials"
+      onChange={(e) => onPick(e.target.value || undefined)}>
+      <option value="">Auto: {auto ? sportOptionText(auto) : 'no match (default positions)'}</option>
+      {settings.sports.map((r) => <option key={r.id} value={r.id}>{sportOptionText(r)}</option>)}
+    </select>
+  );
+}
+
+export const sportOptionText = (r: SportRule) =>
+  `${r.label || '(no label)'}${r.supPosition ? ` (${r.supPosition.replace(/ Supervisor$/, '')})` : ''}, ${r.refs} ref${r.refs === 1 ? '' : 's'}`;

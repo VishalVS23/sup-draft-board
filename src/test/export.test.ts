@@ -28,7 +28,7 @@ describe('WhenToWork CSV', async () => {
     expect(rows).toHaveLength(4); // 1 + 2 + 1 people assigned
     expect(rows[0]).toMatchObject({
       employee: 'Cedrick Johnson', date: '09/06/2026', start: '6:30 PM', end: '10:00 PM',
-      position: 'IM Supervisor', description: 'Field 1 - Shift 1',
+      position: 'Intramural Supervisor', description: 'Field 1 - Shift 1',
     });
     expect(rows[3]).toMatchObject({ employee: 'Sam Lee', date: '09/09/2026' });
   });
@@ -36,7 +36,7 @@ describe('WhenToWork CSV', async () => {
   it('uses the exact headers and quotes every value', () => {
     const csv = toCSV(buildW2WRows(h.present!, settings), settings).trim().split('\r\n');
     expect(csv[0]).toBe('"employee name","date","start time","end time","position name","shift description"');
-    expect(csv[1]).toBe('"Cedrick Johnson","09/06/2026","6:30 PM","10:00 PM","IM Supervisor","Field 1 - Shift 1"');
+    expect(csv[1]).toBe('"Cedrick Johnson","09/06/2026","6:30 PM","10:00 PM","Intramural Supervisor","Field 1 - Shift 1"');
     expect(csv).toHaveLength(1 + 4);
   });
 
@@ -47,7 +47,7 @@ describe('WhenToWork CSV', async () => {
     });
     const rows = buildW2WRows(h2.present!, settings).filter((r) => r.role === 'Official');
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toMatchObject({ employee: 'Tom Brady', position: 'BB Official', description: 'Gym - Shift 3', start: '6:15 PM' });
+    expect(rows[0]).toMatchObject({ employee: 'Tom Brady', position: 'Intramural Official', description: 'Gym - Shift 3', start: '6:15 PM' });
     expect(rows[1].employee).toBe('');
     settings.officials.exportOpenSlots = false;
     expect(buildW2WRows(h2.present!, settings).filter((r) => r.role === 'Official')).toHaveLength(1);

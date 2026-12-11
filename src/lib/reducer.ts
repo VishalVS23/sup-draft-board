@@ -17,6 +17,8 @@ export type Action =
   | { type: 'editField'; shiftId: string; field: 'sport' | 'facility' | 'time'; value: string }
   | { type: 'addShift'; dayIndex: number; afterShiftId?: string }
   | { type: 'deleteShift'; shiftId: string }
+  /** Pick a sport registry row for a shift (undefined = match its sport label automatically). */
+  | { type: 'setShiftSport'; shiftId: string; sportId: string | undefined }
   /** Set several name boxes at once (drag-and-drop move/swap = one undo step). Key = "<shift or slot id>:<box index>". */
   | { type: 'setBoxes'; changes: { key: string; value: string }[] }
   | { type: 'setMode'; supsPerShift: 1 | 2 }
@@ -28,7 +30,9 @@ export type Action =
   | { type: 'deleteSlot'; id: string }
   | { type: 'setOfficialName'; id: string; index: number; value: string }
   | { type: 'addOfficialBox'; id: string }
-  | { type: 'removeOfficialBox'; id: string; index: number };
+  | { type: 'removeOfficialBox'; id: string; index: number }
+  /** Replace every official slot at once ("Sync official slots" = one undo step). */
+  | { type: 'setOfficials'; officials: OfficialSlot[] };
 
 const MAX_HISTORY = 300;
 
@@ -98,6 +102,13 @@ export function reducer(h: History, a: Action): History {
         d.days[f.dayIdx].shifts.splice(f.idx, 1);
         d.days[f.dayIdx].structureChanged = true;
       });
+    case 'setShiftSport':
+      return commit(h, (d) => {
+        const f = findShift(d, a.shiftId);
+        if (!f) return;
+        if (a.sportId) f.shift.sportId = a.sportId;
+        else delete f.shift.sportId;
+      });
     case 'setBoxes':
       return commit(h, (d) => {
         for (const { key, value } of a.changes) {
@@ -141,5 +152,7 @@ export function reducer(h: History, a: Action): History {
       return commit(h, (d) => void d.officials.find((x) => x.id === a.id)?.names.push(''));
     case 'removeOfficialBox':
       return commit(h, (d) => void d.officials.find((x) => x.id === a.id)?.names.splice(a.index, 1));
+    case 'setOfficials':
+      return commit(h, (d) => void (d.officials = structuredClone(a.officials)));
   }
 }

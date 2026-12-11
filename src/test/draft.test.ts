@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseWorkbookBuffer } from '../lib/parseWorkbook';
-import { findWarnings, personStats, assignments, positionFor, supCellText } from '../lib/draft';
+import { findWarnings, personStats, assignments, supCellText } from '../lib/draft';
 import { reducer, type History } from '../lib/reducer';
 import { buildFixture, testSettings } from './fixture';
 
@@ -76,10 +76,4 @@ describe('drag-and-drop box changes', async () => {
   });
 });
 
-describe('positions', () => {
-  const s = testSettings();
-  s.positions.official.bySport = { Soccer: 'Soccer Official' };
-  it('sup default', () => expect(positionFor('sup', 'Flag Football', s)).toBe('IM Supervisor'));
-  it('official from sport code', () => expect(positionFor('official', 'Flag Football', s)).toBe('FFB Official'));
-  it('per-sport override', () => expect(positionFor('official', 'soccer', s)).toBe('Soccer Official'));
-});
+

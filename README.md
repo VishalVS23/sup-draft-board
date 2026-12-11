@@ -26,7 +26,7 @@ Other commands:
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Runs the unit tests (parsing, times, overlaps, Sup cells, CSV) |
+| `npm test` | Runs the unit tests (parsing, times, overlaps, Sup cells, CSV, sports) |
 | `npm run build` | Builds the site into `dist/` |
 | `npm run preview` | Serves the built `dist/` folder locally |
 | `node sample/make-sample.mjs` | Re-creates the sample draft file in `sample/` |
@@ -67,17 +67,22 @@ the title, and the picking order. Check that every shift is there, fix the year 
   **Up next** (a guide only, since anyone can be typed anywhere).
 - **Warnings** (never blocking): a red box means the same person has overlapping shifts on the same day.
   An orange box means the name isn't on the roster. Open the ⚠ bar for the full list.
-- **Changing shifts**: click ✎ on a shift to edit its sport, facility or time. From there you can also
+- **Changing shifts**: click ✎ on a shift to edit its sport, facility or time, or pick its **sport/format** from
+  the dropdown (e.g. 4on4 vs 7on7 FFB when the label alone doesn't say). Esc closes the editor.
+  A **?** after a sport means it isn't in Settings → Sports & positions. From there you can also
   **Insert below**, **Delete**, or send it **→ Officials**. **+ Add shift** is at the bottom of each day.
   Shifts renumber 1..N across the week automatically, and changed or added cells show yellow.
 - **Undo/Redo**: the buttons, or Ctrl+Z / Ctrl+Y.
 - **A− / A+** change the text size for screen-sharing.
 
 ### 3. Officials tab
-- **Create official slots for N sup shifts** copies every sup shift's day, sport, facility and times into a
-  game slot. Each slot gets one box per official needed, and the count comes from the sport (Settings → Officials &
-  positions; e.g. Basketball = 6). You can also click **→ Officials** on a single sup shift, or
-  **+ Add game slot** to add one by hand (✎ to set sport, field, start and end).
+- **Create / Re-sync official slots** makes a game slot for every sup shift whose sport needs officials
+  (copying its day, sport, facility and times) and gives each slot one box per official, with the count coming from
+  Settings → Sports & positions (e.g. IN SOC = 2, 3v3 = 0). Run it again whenever you change the counts or a
+  shift's sport: it adds or removes **empty** boxes, never removes a box with a name in it (it tells you
+  if that blocked a change), and removes empty slots whose sport needs no officials. One Ctrl+Z undoes it.
+  You can also click **→ Officials** on a single sup shift, or **+ Add game slot** to add one by hand
+  (✎ to set sport, field, start and end).
 - Type official names like sup names. **+ official** adds a box and **×** removes one.
 - Empty boxes are exported as **open shifts** (unassigned in WhenToWork). That gives you the skeleton
   of ref shifts to fill in later. You can turn this off in the Export window or in Settings.
@@ -88,7 +93,9 @@ Click **Export**:
   names). It puts `p` in column Q next to everyone who got a shift. Days where you added or deleted shifts are
   rewritten (renumbered, black fill on unused rows). Changed or new cells are filled yellow. Saved as
   `<original name> - Completed.xlsx`.
-- **WhenToWork CSV**: one row per person per shift. A 2-person shift gives 2 rows, and each open official box
+- **WhenToWork CSV**: a full preview table shows every row first. Rows whose position isn't an exact WhenToWork
+  name are highlighted (checked against your loaded WhenToWork file, or a built-in list of the real positions), and
+  any sport with no row in Settings → Sports & positions is listed. One row per person per shift. A 2-person shift gives 2 rows, and each open official box
   gives 1 row. Default columns, all values in double quotes:
   `"employee name","date","start time","end time","position name","shift description"`.
   Before downloading it lists any drafted name with no WhenToWork match (and any position name WhenToWork
@@ -99,14 +106,27 @@ Click **Export**:
 
 ## Settings (saved in your browser)
 
+Every change saves the moment you make it. There's no Save button; **Close** just closes the window.
+Settings from older versions are upgraded automatically: your per-sport position overrides and officials counts
+are folded into the sports table.
+
 - **Roster & names**: map each person to their **exact WhenToWork name** and add nicknames (`Ced, CJ`).
   Officials are listed here too.
   **Auto-fill:** export any schedule from WhenToWork as CSV and load it here. The app matches sups by first
   name (only when exactly one person matches) and adds everyone who worked an "Official"/"Ref" position to the
   officials roster. It also remembers every position name so typos get flagged.
-- **Officials & positions**: the WhenToWork position for each role. There's a default (e.g. `IM Supervisor`,
-  `{sportCode} Official`) and per-sport overrides (e.g. `Flag Football → FFB Official`). This tab also holds
-  the sport codes, officials needed per sport, and open-shift options.
+- **Sports & positions**: one table, one row per sport *and format* (Indoor and Outdoor Soccer are separate rows,
+  as are 4on4 and 7on7 Flag Football). Each row has a label (`IN SOC`), aliases (`Indoor Soccer`), the exact
+  WhenToWork supervisor and official positions, and refs per game slot. A shift uses:
+  1. the row picked in its ✎ editor, else
+  2. the first row (top to bottom, use ↑/↓ to reorder) whose label or alias **equals** its sport text.
+     Upper/lower case and extra spaces don't matter, but it's a whole-text match: `SOC` does not match `IN SOC`.
+  3. Otherwise the defaults below the table: `Intramural Supervisor`, `Intramural Official`, and the default
+     officials count.
+
+  Positions that aren't real WhenToWork names are outlined orange. Built-in rows: 3v3 (0 refs), BVB (0 refs),
+  IN SOC (2 refs), FFB = 7on7 (3 refs). The tab also holds the open-shift options. `{sportCode}` in description
+  templates now means the matched row's label.
 - **CSV columns**: header text, order, date format (`MM/DD/YYYY`), time format (`h:mm A` → `6:30 PM`),
   description templates (`{facility} - Shift {number}`), and quoting. Match these to WhenToWork's import template.
 - **Config file**: download or load all settings as `config.json`. The built-in defaults live in
@@ -138,7 +158,8 @@ are left out of the Excel file (with a warning). They are still in the WhenToWor
 | `src/lib/parseWorkbook.ts` | Reads the director's sheet into a draft |
 | `src/lib/time.ts` | Time parsing (messy spacing, PM), overlaps, date/time formatting |
 | `src/lib/roster.ts` | Name matching, nicknames, autocomplete |
-| `src/lib/draft.ts` | Shift numbers, hours, warnings, Sup cell text, positions |
+| `src/lib/draft.ts` | Shift numbers, hours, warnings, Sup cell text |
+| `src/lib/sports.ts` | Sport registry matching, positions, refs per slot, real W2W position list, slot re-sync |
 | `src/lib/reducer.ts` | Every change to the draft + undo/redo |
 | `src/lib/exportExcel.ts` | Completed Excel export |
 | `src/lib/w2w.ts` | WhenToWork CSV rows |

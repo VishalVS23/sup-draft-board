@@ -4,26 +4,15 @@
   "fontSize": 18,
   "people": {},
   "officialsRoster": [],
-  "sportCodes": {
-    "Flag Football": "FFB",
-    "Basketball": "BB",
-    "Soccer": "SOC",
-    "Volleyball": "VB",
-    "Softball": "SB",
-    "Dodgeball": "DB"
-  },
-  "positions": {
-    "sup": { "default": "IM Supervisor", "bySport": {} },
-    "official": { "default": "{sportCode} Official", "bySport": {} }
-  },
+  "sports": [
+    { "id": "3v3", "label": "3v3", "aliases": ["3on3", "3v3 Basketball", "3on3 Basketball"], "supPosition": "3on3 Basketball Supervisor", "officialPosition": "", "refs": 0 },
+    { "id": "bvb", "label": "BVB", "aliases": ["Beach Volleyball"], "supPosition": "Beach Volleyball Supervisor", "officialPosition": "", "refs": 0 },
+    { "id": "in-soc", "label": "IN SOC", "aliases": ["Indoor Soccer", "INSOC"], "supPosition": "Indoor Soccer Supervisor", "officialPosition": "Indoor Soccer Official", "refs": 2 },
+    { "id": "ffb-7on7", "label": "FFB", "aliases": ["7on7 FFB", "7v7 FFB", "7on7 Flag Football"], "supPosition": "7on7 Flag Football Supervisor", "officialPosition": "7on7 Flag Football Official", "refs": 3 }
+  ],
+  "positions": { "sup": "Intramural Supervisor", "official": "Intramural Official" },
   "knownPositions": [],
   "officials": {
-    "countBySport": {
-      "Basketball": 6,
-      "Flag Football": 4,
-      "Soccer": 3,
-      "Volleyball": 2
-    },
     "defaultCount": 2,
     "exportOpenSlots": true,
     "openEmployee": ""

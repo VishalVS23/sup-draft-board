@@ -40,6 +40,8 @@ export interface Shift {
   changed: ChangedFields;
   /** Excel row this shift came from (null if added). */
   origRow: number | null;
+  /** Sport registry entry picked in the ✎ editor (SportRule.id). Unset = match the sport label automatically. */
+  sportId?: string;
 }
 
 /** A referee/official game slot (Officials tab). One name box per official needed. */
@@ -55,6 +57,8 @@ export interface OfficialSlot {
   names: string[];
   /** The sup shift this slot was copied from (its # is used in the description). */
   linkedShiftId: string | null;
+  /** Sport registry entry picked in the ✎ editor (SportRule.id). Unset = match the sport label automatically. */
+  sportId?: string;
 }
 
 export interface Day {
@@ -108,10 +112,22 @@ export interface PersonSettings {
   aliases: string[];
 }
 
-/** Position name for one role: a per-sport override, else the default (may use {sport} / {sportCode}). */
-export interface PositionRule {
-  default: string;
-  bySport: Record<string, string>;
+/**
+ * One row of the sport registry (Settings → Sports & positions). A shift finds its row by
+ * (1) the row picked in its ✎ editor, else (2) its sport label matching this row's label or an alias.
+ */
+export interface SportRule {
+  /** Stable id, so a shift's picked row survives renaming the label. */
+  id: string;
+  /** Short label as typed on the sheet, e.g. "IN SOC". */
+  label: string;
+  /** Other spellings that mean this row, e.g. ["Indoor Soccer"]. */
+  aliases: string[];
+  /** Exact WhenToWork position names. Blank = use the default position. */
+  supPosition: string;
+  officialPosition: string;
+  /** Officials needed per game slot (0 = no official slots for this sport). */
+  refs: number;
 }
 
 export interface Settings {
@@ -124,14 +140,14 @@ export interface Settings {
   people: Record<string, PersonSettings>;
   /** Officials roster: short names (their full names/aliases live in `people` under "o:<name>"). */
   officialsRoster: string[];
-  /** Sport name -> short code, e.g. "Flag Football" -> "FFB" (used by {sportCode}). */
-  sportCodes: Record<string, string>;
-  positions: { sup: PositionRule; official: PositionRule };
+  /** The sport registry: one row per sport/format (Indoor vs Outdoor Soccer are separate rows). */
+  sports: SportRule[];
+  /** Fallback WhenToWork positions for shifts whose sport isn't in the registry. */
+  positions: { sup: string; official: string };
   /** Position names seen in a WhenToWork export (used to check spelling). */
   knownPositions: string[];
   officials: {
-    /** Officials needed per slot when a slot is created, by sport (contains-match). */
-    countBySport: Record<string, number>;
+    /** Officials per slot for sports not in the registry. */
     defaultCount: number;
     /** Export empty official boxes as open (unassigned) shifts. */
     exportOpenSlots: boolean;

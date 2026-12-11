@@ -1,11 +1,12 @@
 // Settings: draft options, roster → WhenToWork names, officials & positions, CSV columns, config file.
-import { useState } from 'react';
-import type { Draft, Person, Settings, W2WColumn, W2WField } from '../types';
+import { useEffect, useRef, useState } from 'react';
+import type { Draft, Person, Settings, SportRule, W2WColumn, W2WField } from '../types';
 import type { Action } from '../lib/reducer';
 import { fullNameFor } from '../lib/roster';
 import { officialPeople } from '../lib/draft';
 import { DEFAULT_SETTINGS, download, withDefaults } from '../lib/storage';
 import { applyW2WExport, readW2WExport } from '../lib/w2wImport';
+import { duplicateSportNames, knownPositionList, newSportId } from '../lib/sports';
 import { groupLabel } from './inputs';
 
 interface Props {
@@ -36,25 +37,31 @@ const FIELDS: { value: W2WField; label: string }[] = [
 
 export function SettingsModal({ draft, settings, onSettings, dispatch, onClose }: Props) {
   const [tab, setTab] = useState<Tab>('general');
+  // The body scrolls on its own (header and buttons stay put); a new tab starts at the top.
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => body.current?.scrollTo(0, 0), [tab]);
   const set = (patch: Partial<Settings>) => onSettings({ ...settings, ...patch });
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal wide settings" onClick={(e) => e.stopPropagation()}>
-        <h2>Settings</h2>
+        <h2>Settings <small className="muted saved-note">Changes save automatically as you type</small></h2>
         <nav className="tabs small">
           {(['general', 'roster', 'positions', 'columns', 'config'] as Tab[]).map((t) => (
             <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
-              {{ general: 'General', roster: 'Roster & names', positions: 'Officials & positions', columns: 'CSV columns', config: 'Config file' }[t]}
+              {{ general: 'General', roster: 'Roster & names', positions: 'Sports & positions', columns: 'CSV columns', config: 'Config file' }[t]}
             </button>
           ))}
         </nav>
+        <div className="modal-body" ref={body}>
         {tab === 'general' && <General {...{ draft, settings, set, dispatch }} />}
         {tab === 'roster' && <Roster {...{ draft, settings, onSettings, dispatch }} />}
-        {tab === 'positions' && <Positions {...{ settings, set }} />}
+        {tab === 'positions' && <Sports {...{ settings, set }} />}
         {tab === 'columns' && <Columns {...{ settings, set }} />}
         {tab === 'config' && <ConfigFile {...{ settings, onSettings }} />}
+        </div>
         <div className="modal-actions">
-          <button className="primary" onClick={onClose}>Done</button>
+          <span className="muted">Everything is already saved.</span>
+          <button className="primary" onClick={onClose}>Close</button>
         </div>
       </div>
     </div>
@@ -64,7 +71,8 @@ export function SettingsModal({ draft, settings, onSettings, dispatch, onClose }
 function General({ draft, settings, set, dispatch }: { draft: Draft | null; settings: Settings; set: (p: Partial<Settings>) => void; dispatch: (a: Action) => void }) {
   return (
     <div className="form">
-      <label>
+      {/* A <div>, not a <label>: clicking anywhere in a label "clicks" the first button inside it. */}
+      <div className="field">
         Supervisors per shift
         <span className="seg">
           {([1, 2] as const).map((n) => (
@@ -74,13 +82,13 @@ function General({ draft, settings, set, dispatch }: { draft: Draft | null; sett
           ))}
         </span>
         <small>1 = one box per shift (any roster name, "+ add 2nd person" for extras). 2 = "Returner" + "New kid" boxes. Saved with this draft.</small>
-      </label>
+      </div>
       <label>
         Year for dates
         <input type="number" value={settings.year ?? new Date().getFullYear()} onChange={(e) => set({ year: Number(e.target.value) || null })} />
       </label>
-      <label>
-        <span><input type="checkbox" checked={settings.assumePM} onChange={(e) => set({ assumePM: e.target.checked })} /> Times without AM/PM are PM</span>
+      <label className="check">
+        <input type="checkbox" checked={settings.assumePM} onChange={(e) => set({ assumePM: e.target.checked })} /> Times without AM/PM are PM
       </label>
       <label>
         Text size: {settings.fontSize}px
@@ -172,67 +180,106 @@ function Roster({ draft, settings, onSettings, dispatch }: { draft: Draft | null
   );
 }
 
-/** Editor for a { key: value } table (sport → position, sport → count...). */
-function KeyValue<V extends string | number>({ value, onChange, keyLabel, valueLabel, numeric, listId }: {
-  value: Record<string, V>; onChange: (v: Record<string, V>) => void; keyLabel: string; valueLabel: string; numeric?: boolean; listId?: string;
-}) {
-  const entries = Object.entries(value);
-  const rebuild = (list: [string, V][]) => onChange(Object.fromEntries(list) as Record<string, V>);
-  return (
-    <table className="kv">
-      <thead><tr><th>{keyLabel}</th><th>{valueLabel}</th><th></th></tr></thead>
-      <tbody>
-        {entries.map(([k, v], i) => (
-          <tr key={i}>
-            <td><input value={k} onChange={(e) => rebuild(entries.map((x, j) => (j === i ? [e.target.value, x[1]] : x)))} /></td>
-            <td>
-              <input type={numeric ? 'number' : 'text'} value={v} list={listId}
-                onChange={(e) => rebuild(entries.map((x, j) => (j === i ? [x[0], (numeric ? Number(e.target.value) : e.target.value) as V] : x)))} />
-            </td>
-            <td><button className="icon" onClick={() => rebuild(entries.filter((_, j) => j !== i))}>×</button></td>
-          </tr>
-        ))}
-        <tr><td colSpan={3}><button className="link" onClick={() => rebuild([...entries, ['', (numeric ? 0 : '') as V]])}>+ add row</button></td></tr>
-      </tbody>
-    </table>
-  );
-}
+/**
+ * The sport registry: one row per sport/format. A shift uses the row picked in its ✎ editor, else the
+ * first row (top to bottom) whose label or alias equals its sport text (case and extra spaces ignored).
+ */
+function Sports({ settings, set }: { settings: Settings; set: (p: Partial<Settings>) => void }) {
+  const { sports, positions, officials } = settings;
+  const lastLabel = useRef<HTMLInputElement>(null);
+  const [focusNew, setFocusNew] = useState(false);
+  useEffect(() => {
+    if (focusNew) { lastLabel.current?.focus(); setFocusNew(false); }
+  }, [focusNew]);
 
-function Positions({ settings, set }: { settings: Settings; set: (p: Partial<Settings>) => void }) {
-  const { positions, officials } = settings;
+  const setRow = (i: number, patch: Partial<SportRule>) => set({ sports: sports.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const move = (i: number, d: -1 | 1) => {
+    if (i + d < 0 || i + d >= sports.length) return;
+    const next = [...sports];
+    [next[i], next[i + d]] = [next[i + d], next[i]];
+    set({ sports: next });
+  };
+  const addRow = () => {
+    // Several blank rows are allowed; the new one gets focus so it's obvious where it went.
+    set({ sports: [...sports, { id: newSportId('sport', sports), label: '', aliases: [], supPosition: '', officialPosition: '', refs: officials.defaultCount }] });
+    setFocusNew(true);
+  };
+  const known = knownPositionList(settings);
+  const ok = new Set(known);
+  const posClass = (p: string) => (p.trim() && !ok.has(p.trim()) ? 'missing' : '');
+  const dups = duplicateSportNames(sports);
+
   return (
     <div className="form">
-      <datalist id="known-positions">{settings.knownPositions.map((p) => <option key={p} value={p} />)}</datalist>
+      <datalist id="known-positions">{known.map((p) => <option key={p} value={p} />)}</datalist>
       <p className="muted">
-        Position names must match WhenToWork exactly.{' '}
-        {settings.knownPositions.length ? `Known from your WhenToWork file: ${settings.knownPositions.join(', ')}` : 'Load a WhenToWork CSV (Roster tab) to check spelling.'}
-        {' '}Defaults may use {'{sport}'} or {'{sportCode}'}.
+        One row per sport <em>and format</em> (Indoor and Outdoor Soccer are separate rows, so are 4on4 and 7on7 Flag Football).
+        A shift uses the row picked in its ✎ editor; otherwise the first row whose label or alias equals its sport text
+        exactly (upper/lower case and extra spaces ignored, so "SOC" does not match "IN SOC").
+        Positions must match WhenToWork exactly: names not in{' '}
+        {settings.knownPositions.length ? 'your loaded WhenToWork file' : 'the built-in WhenToWork list'} are outlined orange.
+        A blank position uses the default below.
       </p>
-      <label>Supervisor position (default)
-        <input list="known-positions" value={positions.sup.default} onChange={(e) => set({ positions: { ...positions, sup: { ...positions.sup, default: e.target.value } } })} />
+      {dups.length > 0 && (
+        <div className="alert">Used by more than one row (the upper row wins): {dups.join(', ')}</div>
+      )}
+      <table className="kv sports">
+        <thead>
+          <tr><th>Label</th><th>Aliases (comma-separated)</th><th>Supervisor position</th><th>Official position</th><th>Refs</th><th></th></tr>
+        </thead>
+        <tbody>
+          {sports.map((r, i) => (
+            <tr key={r.id}>
+              <td><input ref={i === sports.length - 1 ? lastLabel : undefined} value={r.label} placeholder="e.g. OUT SOC" onChange={(e) => setRow(i, { label: e.target.value })} /></td>
+              <td><AliasInput value={r.aliases} onChange={(aliases) => setRow(i, { aliases })} /></td>
+              <td><input list="known-positions" className={posClass(r.supPosition)} value={r.supPosition} placeholder={positions.sup} onChange={(e) => setRow(i, { supPosition: e.target.value })} /></td>
+              <td><input list="known-positions" className={posClass(r.officialPosition)} value={r.officialPosition} placeholder={positions.official} onChange={(e) => setRow(i, { officialPosition: e.target.value })} /></td>
+              <td><input type="number" min={0} className="num-input" value={r.refs} onChange={(e) => setRow(i, { refs: Math.max(0, Number(e.target.value) || 0) })} /></td>
+              <td className="nowrap">
+                <button className="icon" title="Move up (higher rows win)" onClick={() => move(i, -1)}>↑</button>
+                <button className="icon" title="Move down" onClick={() => move(i, 1)}>↓</button>
+                <button className="icon" title="Delete row" onClick={() => set({ sports: sports.filter((_, j) => j !== i) })}>×</button>
+              </td>
+            </tr>
+          ))}
+          <tr><td colSpan={6}><button className="link" onClick={addRow}>+ add sport</button></td></tr>
+        </tbody>
+      </table>
+
+      <h3>Sports not in the table</h3>
+      <label>Supervisor position
+        <input list="known-positions" className={posClass(positions.sup)} value={positions.sup} onChange={(e) => set({ positions: { ...positions, sup: e.target.value } })} />
       </label>
-      <KeyValue keyLabel="Sport" valueLabel="Supervisor position" listId="known-positions" value={positions.sup.bySport}
-        onChange={(v) => set({ positions: { ...positions, sup: { ...positions.sup, bySport: v } } })} />
-      <label>Official position (default)
-        <input list="known-positions" value={positions.official.default} onChange={(e) => set({ positions: { ...positions, official: { ...positions.official, default: e.target.value } } })} />
+      <label>Official position
+        <input list="known-positions" className={posClass(positions.official)} value={positions.official} onChange={(e) => set({ positions: { ...positions, official: e.target.value } })} />
       </label>
-      <KeyValue keyLabel="Sport" valueLabel="Official position" listId="known-positions" value={positions.official.bySport}
-        onChange={(v) => set({ positions: { ...positions, official: { ...positions.official, bySport: v } } })} />
-      <h3>Sport codes (for {'{sportCode}'})</h3>
-      <KeyValue keyLabel="Sport" valueLabel="Code" value={settings.sportCodes} onChange={(v) => set({ sportCodes: v })} />
-      <h3>Officials needed per game slot</h3>
-      <KeyValue numeric keyLabel="Sport (contains)" valueLabel="Officials" value={officials.countBySport}
-        onChange={(v) => set({ officials: { ...officials, countBySport: v } })} />
-      <label>Any other sport
-        <input type="number" value={officials.defaultCount} onChange={(e) => set({ officials: { ...officials, defaultCount: Number(e.target.value) } })} />
+      <label>Officials per game slot
+        <input type="number" min={0} value={officials.defaultCount} onChange={(e) => set({ officials: { ...officials, defaultCount: Math.max(0, Number(e.target.value) || 0) } })} />
       </label>
-      <label>
-        <span><input type="checkbox" checked={officials.exportOpenSlots} onChange={(e) => set({ officials: { ...officials, exportOpenSlots: e.target.checked } })} /> Export empty official boxes as open shifts</span>
+
+      <h3>Open shifts</h3>
+      <label className="check">
+        <input type="checkbox" checked={officials.exportOpenSlots} onChange={(e) => set({ officials: { ...officials, exportOpenSlots: e.target.checked } })} /> Export empty official boxes as open shifts
       </label>
       <label>Employee value for open shifts (blank = unassigned)
         <input value={officials.openEmployee} onChange={(e) => set({ officials: { ...officials, openEmployee: e.target.value } })} />
       </label>
     </div>
+  );
+}
+
+/** Comma-separated list input. Keeps your raw typing (so a trailing comma doesn't vanish) and saves the list. */
+function AliasInput({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [text, setText] = useState(value.join(', '));
+  useEffect(() => {
+    const parsed = (t: string) => t.split(',').map((x) => x.trim()).filter(Boolean).join('|');
+    if (parsed(text) !== value.join('|')) setText(value.join(', '));
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <input value={text} placeholder="e.g. Indoor Soccer" onChange={(e) => {
+      setText(e.target.value);
+      onChange(e.target.value.split(',').map((x) => x.trim()).filter(Boolean));
+    }} />
   );
 }
 
@@ -284,8 +331,8 @@ function Columns({ settings, set }: { settings: Settings; set: (p: Partial<Setti
       <label>Official shift description
         <input value={w2w.officialDescription} onChange={(e) => set({ w2w: { ...w2w, officialDescription: e.target.value } })} />
       </label>
-      <label>
-        <span><input type="checkbox" checked={w2w.quoteAll} onChange={(e) => set({ w2w: { ...w2w, quoteAll: e.target.checked } })} /> Wrap every value in double quotes</span>
+      <label className="check">
+        <input type="checkbox" checked={w2w.quoteAll} onChange={(e) => set({ w2w: { ...w2w, quoteAll: e.target.checked } })} /> Wrap every value in double quotes
       </label>
     </div>
   );

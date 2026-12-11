@@ -1,6 +1,7 @@
 // Autosave: everything lives in this browser's localStorage. Nothing is sent anywhere.
 import type { Draft, Settings } from '../types';
 import defaultConfig from '../config.json';
+import { matchSportText, newSportId } from './sports';
 
 const KEYS = {
   draft: 'supDraft.draft',
@@ -10,17 +11,79 @@ const KEYS = {
 
 export const DEFAULT_SETTINGS = defaultConfig as unknown as Settings;
 
-/** Fill in any settings missing from an older save / a partial config.json. */
+/** Fill in any settings missing from an older save / a partial config.json, and upgrade old shapes. */
 export function withDefaults(s: Partial<Settings> | null | undefined): Settings {
   const d = structuredClone(DEFAULT_SETTINGS);
   if (!s) return d;
-  return {
+  const out: Settings = {
     ...d,
     ...s,
-    positions: { ...d.positions, ...s.positions },
     officials: { ...d.officials, ...s.officials },
     w2w: { ...d.w2w, ...s.w2w },
+    ...migrateSports(s, d),
   };
+  // Old fields replaced by the sport registry.
+  delete (out as unknown as Record<string, unknown>).sportCodes;
+  delete (out.officials as unknown as Record<string, unknown>).countBySport;
+  return out;
+}
+
+// The placeholder officials-per-sport guesses that older versions shipped with. They are dropped
+// during the upgrade (they never matched real labels like "3v3"), unless you had changed them.
+const OLD_PLACEHOLDER_COUNTS: Record<string, number> = { Basketball: 6, 'Flag Football': 4, Soccer: 3, Volleyball: 2 };
+
+/**
+ * Older settings kept sport info in 4 tables: sup position by sport, official position by sport,
+ * sport codes, and officials needed by sport. Newer ones keep one `sports` registry.
+ * This turns old settings into the new shape. Your per-sport entries are kept: an entry whose name
+ * matches a built-in row (label or alias) updates that row, any other entry becomes a new row.
+ */
+function migrateSports(s: Partial<Settings>, d: Settings): Pick<Settings, 'sports' | 'positions'> {
+  // Old: positions = { sup: { default, bySport }, official: { default, bySport } }
+  type OldRule = { default?: string; bySport?: Record<string, string> };
+  const oldPos = s.positions as unknown as { sup?: OldRule | string; official?: OldRule | string } | undefined;
+  const ruleOf = (r: OldRule | string | undefined): OldRule => (typeof r === 'object' && r ? r : {});
+  const supRule = ruleOf(oldPos?.sup);
+  const offRule = ruleOf(oldPos?.official);
+
+  // Fallback positions. Old shipped defaults weren't real WhenToWork names, so they are replaced.
+  const supDefault = typeof oldPos?.sup === 'string' ? oldPos.sup : supRule.default;
+  const offDefault = typeof oldPos?.official === 'string' ? oldPos.official : offRule.default;
+  const positions = {
+    sup: supDefault && supDefault !== 'IM Supervisor' ? supDefault : d.positions.sup,
+    official: offDefault && offDefault !== '{sportCode} Official' ? offDefault : d.positions.official,
+  };
+
+  if (Array.isArray(s.sports)) {
+    // Already the new shape: just make sure every row has every field.
+    const sports = s.sports.map((r, i) => ({
+      id: String(r.id || `sport-${i + 1}`),
+      label: String(r.label ?? ''),
+      aliases: Array.isArray(r.aliases) ? r.aliases.map(String) : [],
+      supPosition: String(r.supPosition ?? ''),
+      officialPosition: String(r.officialPosition ?? ''),
+      refs: Number(r.refs) || 0,
+    }));
+    return { sports, positions };
+  }
+
+  // Old shape (or none): start from the built-in rows and fold the old per-sport tables in.
+  const sports = structuredClone(d.sports);
+  const oldCounts = (s.officials as unknown as { countBySport?: Record<string, number> } | undefined)?.countBySport ?? {};
+  const counts = Object.fromEntries(Object.entries(oldCounts).filter(([k, v]) => OLD_PLACEHOLDER_COUNTS[k] !== v));
+  const keys = new Set([...Object.keys(supRule.bySport ?? {}), ...Object.keys(offRule.bySport ?? {}), ...Object.keys(counts)]);
+  for (const key of keys) {
+    if (!key.trim()) continue;
+    let row = matchSportText(key, { ...d, sports });
+    if (!row) {
+      row = { id: newSportId(key, sports), label: key.trim(), aliases: [], supPosition: '', officialPosition: '', refs: d.officials.defaultCount };
+      sports.push(row);
+    }
+    if (supRule.bySport?.[key]?.trim()) row.supPosition = supRule.bySport[key].trim();
+    if (offRule.bySport?.[key]?.trim()) row.officialPosition = offRule.bySport[key].trim();
+    if (key in counts) row.refs = Number(counts[key]) || 0;
+  }
+  return { sports, positions };
 }
 
 export function loadSettings(): Settings {
@@ -37,6 +100,7 @@ export function loadDraft(): Draft | null {
     const d = JSON.parse(localStorage.getItem(KEYS.draft) ?? 'null');
     if (!d) return null;
     d.officials ??= []; // drafts saved before the Officials tab existed
+    // (Shift.sportId / OfficialSlot.sportId are optional, so older drafts need nothing else.)
     d.version = 2;
     return d as Draft;
   } catch {

@@ -1,7 +1,8 @@
 // Export: (1) completed Excel, (2) WhenToWork CSV (sups + officials), (3) who-works-when summary.
 import { useMemo, useState } from 'react';
 import type { Draft, Settings } from '../types';
-import { buildW2WRows, missingW2WNames, toCSV, unknownPositions } from '../lib/w2w';
+import { buildW2WRows, missingW2WNames, positionChecker, toCSV, unknownPositions } from '../lib/w2w';
+import { unmatchedSports } from '../lib/sports';
 import { completedFileName, exportCompletedWorkbook } from '../lib/exportExcel';
 import { whoWorksWhen } from '../lib/summary';
 import { download, loadOriginal } from '../lib/storage';
@@ -21,6 +22,15 @@ export function ExportModal({ draft, settings, onSettings, onOpenSettings, onClo
   const rows = useMemo(() => buildW2WRows(draft, settings), [draft, settings]);
   const missing = useMemo(() => missingW2WNames(draft, settings), [draft, settings]);
   const badPositions = useMemo(() => unknownPositions(rows, settings), [rows, settings]);
+  const noSport = useMemo(() => unmatchedSports(draft, settings), [draft, settings]);
+  const isKnown = positionChecker(settings);
+  const listName = settings.knownPositions.length ? 'your WhenToWork file' : 'the built-in WhenToWork position list';
+  // Rows per position, e.g. "Indoor Soccer Official: 4", to sanity-check official counts at a glance.
+  const byPosition = useMemo(() => {
+    const m = new Map<string, number>();
+    rows.forEach((r) => m.set(r.position, (m.get(r.position) ?? 0) + 1));
+    return [...m.entries()];
+  }, [rows]);
   const summary = useMemo(() => whoWorksWhen(draft, settings), [draft, settings]);
   const sups = rows.filter((r) => r.role === 'Supervisor').length;
   const named = rows.filter((r) => r.role === 'Official' && r.employee !== settings.officials.openEmployee).length;
@@ -41,7 +51,8 @@ export function ExportModal({ draft, settings, onSettings, onOpenSettings, onClo
   const exportCSV = () => {
     const problems = [
       missing.length && `These names have no WhenToWork match and will be exported as typed:\n  ${missing.join(', ')}`,
-      badPositions.length && `These positions weren't in your WhenToWork file:\n  ${badPositions.join(', ')}`,
+      badPositions.length && `These positions aren't in ${listName}:\n  ${badPositions.join(', ')}`,
+      noSport.length && `These sports aren't in Settings → Sports & positions (default positions used):\n  ${noSport.join(', ')}`,
     ].filter(Boolean);
     if (problems.length && !confirm(`${problems.join('\n\n')}\n\nExport anyway?`)) return;
     download(`${baseName(draft.fileName)} - WhenToWork.csv`, toCSV(rows, settings), 'text/csv');
@@ -80,15 +91,46 @@ export function ExportModal({ draft, settings, onSettings, onOpenSettings, onClo
           )}
           {badPositions.length > 0 && (
             <div className="alert">
-              <strong>Positions not found in your WhenToWork file:</strong> {badPositions.join(', ')}{' '}
-              <button className="link" onClick={onOpenSettings}>Fix in Settings → Positions</button>
+              <strong>Positions not in {listName}</strong> (rows highlighted below): {badPositions.join(', ')}{' '}
+              <button className="link" onClick={onOpenSettings}>Fix in Settings → Sports &amp; positions</button>
             </div>
           )}
-          <button className="primary" onClick={exportCSV}>Download WhenToWork CSV</button>
-          <details>
-            <summary>Preview first rows</summary>
-            <pre className="csv">{toCSV(rows.slice(0, 15), settings)}</pre>
-          </details>
+          {noSport.length > 0 && (
+            <div className="alert">
+              <strong>Sports with no row in Settings → Sports &amp; positions</strong> (default positions and official count used):{' '}
+              {noSport.join(', ')}{' '}
+              <button className="link" onClick={onOpenSettings}>Add them</button>{' '}
+              or pick a sport in the shift's ✎ editor.
+            </div>
+          )}
+          {missing.length + badPositions.length + noSport.length === 0 && rows.length > 0 && (
+            <div className="alert info">✓ Every name and position checks out.</div>
+          )}
+          <p className="muted">
+            Rows by position: {byPosition.map(([p, n]) => `${p || '(blank)'} × ${n}`).join(' · ') || 'none'}
+          </p>
+          <div className="preview-wrap">
+            <table className="preview-table">
+              <thead><tr>{settings.w2w.columns.map((c, i) => <th key={i}>{c.header}</th>)}</tr></thead>
+              <tbody>
+                {rows.map((r, i) => {
+                  const bad = !isKnown(r.position);
+                  return (
+                    <tr key={i} className={bad ? 'flag' : ''}>
+                      {settings.w2w.columns.map((c, j) => (
+                        <td key={j} className={c.field === 'position' && bad ? 'bad-pos' : ''} title={c.field === 'position' && bad ? `Not in ${listName}` : undefined}>
+                          {c.field === 'text' ? c.value ?? '' : r[c.field] || (c.field === 'employee' && r.role === 'Official' ? '(open)' : '')}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="modal-actions left">
+            <button className="primary" onClick={exportCSV}>Download WhenToWork CSV</button>
+          </div>
         </section>
 
         <section className="export-sec">

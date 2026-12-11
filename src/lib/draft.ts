@@ -1,6 +1,6 @@
-// Calculations on a Draft: shift numbers, who is on what, hours, warnings, Sup cell text, positions.
-import type { Draft, OfficialSlot, Person, PositionRule, Settings, Shift } from '../types';
-import { DAY_NAMES, hoursOf, overlaps, parseTimeRange, type TimeRange } from './time';
+// Calculations on a Draft: shift numbers, who is on what, hours, warnings, Sup cell text. (Sport positions/official counts: sports.ts.)
+import type { Draft, OfficialSlot, Person, Settings, Shift } from '../types';
+import { DAY_NAMES, formatTime, hoursOf, overlaps, parseTimeRange, type TimeRange } from './time';
 import { fullNameFor, resolvePerson } from './roster';
 
 /** Sup shift numbers 1..N across the week (Sunday first), in the order shifts appear. */
@@ -185,26 +185,17 @@ export function supCellText(shift: Shift, roster: Person[], settings: Settings):
     .join('/');
 }
 
-/** Officials needed for a new slot: first sport rule whose name is contained in the sport. */
-export function defaultOfficialCount(sport: string, settings: Settings): number {
-  const s = sport.toLowerCase();
-  for (const [name, n] of Object.entries(settings.officials.countBySport))
-    if (name.trim() && s.includes(name.trim().toLowerCase())) return n;
-  return settings.officials.defaultCount;
-}
-
-/** Short code for a sport, e.g. "Flag Football" -> "FFB". Falls back to the sport as written. */
-export function sportCode(sport: string, settings: Settings): string {
-  const hit = Object.entries(settings.sportCodes).find(([k]) => k.toLowerCase() === sport.trim().toLowerCase());
-  return hit ? hit[1] : sport.trim();
-}
-
-/** WhenToWork position name for a role + sport. Per-sport override wins over the default. */
-export function positionFor(role: 'sup' | 'official', sport: string, settings: Settings): string {
-  const rule: PositionRule = settings.positions[role];
-  const hit = Object.entries(rule.bySport).find(([k]) => k.trim().toLowerCase() === sport.trim().toLowerCase());
-  if (hit && hit[1].trim()) return hit[1].trim();
-  return fillTemplate(rule.default, { sport: sport.trim(), sportCode: sportCode(sport, settings) });
+/** A new official slot copied from a sup shift (same day, sport, facility and times), with `count` empty boxes. */
+export function slotFromShift(s: Shift, dayIndex: number, count: number, assumePM: boolean): Omit<OfficialSlot, 'id'> {
+  const r = parseTimeRange(s.time, assumePM);
+  return {
+    dayIndex, sport: s.sport, facility: s.facility,
+    start: r ? formatTime(r.start, 'h:mm A') : '',
+    end: r ? formatTime(r.end, 'h:mm A') : '',
+    names: Array(count).fill(''),
+    linkedShiftId: s.id,
+    ...(s.sportId ? { sportId: s.sportId } : {}),
+  };
 }
 
 /** Who should pick next: first person in picking order with no shift yet (a guide only). */

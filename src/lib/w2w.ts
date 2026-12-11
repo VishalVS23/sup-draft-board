@@ -1,7 +1,8 @@
 // WhenToWork import CSV: ONE ROW PER PERSON PER SHIFT, sups and officials together.
 // Empty official boxes can be exported as open (unassigned) shifts.
 import type { Draft, Settings, W2WColumn, W2WField } from '../types';
-import { assignments, fillTemplate, officialNumbers, positionFor, shiftNumbers, slotRange, sortedOfficials, sportCode } from './draft';
+import { assignments, fillTemplate, officialNumbers, shiftNumbers, slotRange, sortedOfficials } from './draft';
+import { knownPositionList, positionFor, sportCode } from './sports';
 import { DAY_NAMES, dateForDay, formatDate, formatTime, hoursOf, parseTimeRange, type TimeRange } from './time';
 import { fullNameFor } from './roster';
 
@@ -18,8 +19,9 @@ export function buildW2WRows(draft: Draft, settings: Settings): W2WRow[] {
   const rows: W2WRow[] = [];
   const { w2w } = settings;
 
-  const base = (dayIndex: number, range: TimeRange | null, sport: string, facility: string, number: string) => {
-    const vals = { sport, sportCode: sportCode(sport, settings), facility, number, day: DAY_NAMES[dayIndex] };
+  const base = (dayIndex: number, range: TimeRange | null, item: { sport: string; sportId?: string }, facility: string, number: string) => {
+    const sport = item.sport;
+    const vals = { sport, sportCode: sportCode(item, settings), facility, number, day: DAY_NAMES[dayIndex] };
     return {
       vals,
       row: {
@@ -38,11 +40,11 @@ export function buildW2WRows(draft: Draft, settings: Settings): W2WRow[] {
   const nums = shiftNumbers(draft);
   for (const day of draft.days)
     for (const shift of day.shifts) {
-      const { vals, row } = base(day.dayIndex, parseTimeRange(shift.time, settings.assumePM), shift.sport, shift.facility, String(nums.get(shift.id)));
+      const { vals, row } = base(day.dayIndex, parseTimeRange(shift.time, settings.assumePM), shift, shift.facility, String(nums.get(shift.id)));
       for (const a of list.filter((x) => x.role === 'sup' && x.shiftId === shift.id))
         rows.push({
           ...row, employee: employeeOf(a), role: 'Supervisor',
-          position: positionFor('sup', shift.sport, settings),
+          position: positionFor('sup', shift, settings),
           description: fillTemplate(w2w.supDescription, vals),
         });
     }
@@ -50,10 +52,10 @@ export function buildW2WRows(draft: Draft, settings: Settings): W2WRow[] {
   // Officials: 1 row per box (filled boxes = named, empty boxes = open shift if enabled).
   const onums = officialNumbers(draft, settings);
   for (const o of sortedOfficials(draft, settings)) {
-    const { vals, row } = base(o.dayIndex, slotRange(o, settings), o.sport, o.facility, onums.get(o.id)!);
+    const { vals, row } = base(o.dayIndex, slotRange(o, settings), o, o.facility, onums.get(o.id)!);
     const common = {
       ...row, role: 'Official',
-      position: positionFor('official', o.sport, settings),
+      position: positionFor('official', o, settings),
       description: fillTemplate(w2w.officialDescription, vals),
     };
     o.names.forEach((raw, slot) => {
@@ -74,10 +76,16 @@ export function missingW2WNames(draft: Draft, settings: Settings): string[] {
 }
 
 /** Positions used in the export that WhenToWork doesn't know (only if a W2W export was loaded). */
+/** Is this exactly a known WhenToWork position? (Your loaded WhenToWork file's list, else the built-in list.) */
+export function positionChecker(settings: Settings): (position: string) => boolean {
+  const known = new Set(knownPositionList(settings));
+  return (p) => known.has(p);
+}
+
+/** Positions used in the rows that aren't known WhenToWork position names (exact match). */
 export function unknownPositions(rows: W2WRow[], settings: Settings): string[] {
-  if (settings.knownPositions.length === 0) return [];
-  const known = new Set(settings.knownPositions.map((p) => p.toLowerCase()));
-  return [...new Set(rows.map((r) => r.position))].filter((p) => !known.has(p.toLowerCase()));
+  const ok = positionChecker(settings);
+  return [...new Set(rows.map((r) => r.position))].filter((p) => !ok(p));
 }
 
 function csvValue(v: string, quoteAll: boolean): string {

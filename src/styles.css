@@ -137,7 +137,24 @@ small { color: var(--muted); font-size: 0.75rem; }
 .alert { background: #fff4e0; border: 1px solid #f0d5a0; border-radius: 6px; padding: 0.5rem 0.7rem; margin: 0.4rem 0; }
 .alert.info { background: #eaf6f7; border-color: #b6e0e3; }
 .form { display: flex; flex-direction: column; gap: 0.7rem; }
-.form label { display: flex; flex-direction: column; gap: 0.2rem; font-weight: 600; }
+.form label, .form .field { display: flex; flex-direction: column; gap: 0.2rem; font-weight: 600; }
+/* Checkbox labels only as wide as their text, so clicking empty space beside them does nothing. */
+.form label.check { flex-direction: row; align-items: center; gap: 0.4rem; align-self: flex-start; font-weight: 400; }
+/* Settings: tabs and buttons stay put, only the middle scrolls (and doesn't scroll the page behind it). */
+.modal.settings { display: flex; flex-direction: column; max-height: 92vh; }
+.modal.settings .modal-body { overflow: auto; overscroll-behavior: contain; flex: 1; min-height: 0; padding-right: 0.3rem; }
+.modal.settings .modal-actions { align-items: center; }
+.saved-note { font-size: 0.8rem; font-weight: 400; margin-left: 0.5rem; }
+.kv.sports .num-input { width: 4rem; }
+.sport-tag { font-size: 0.75rem; color: var(--muted); }
+.sport-tag.warn { color: var(--warn); font-weight: 700; }
+.alert .right { float: right; }
+input.missing { border: 2px solid var(--warn); background: #fff8ec; }
+tr.flag td { background: #fff4e0; }
+td.bad-pos { color: var(--warn); font-weight: 700; }
+.preview-table { font-size: 0.75rem; border-collapse: collapse; width: 100%; }
+.preview-table th, .preview-table td { padding: 0.1rem 0.35rem; border-bottom: 1px solid #eee; text-align: left; white-space: nowrap; }
+.preview-wrap { max-height: 18rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
 .seg { display: flex; gap: 0.3rem; }
 .seg button { min-width: 3rem; }
 .seg button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
