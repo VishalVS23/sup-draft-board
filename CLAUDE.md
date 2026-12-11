@@ -26,6 +26,8 @@ The README has user docs and a code map.
   (case/space-insensitive, top row wins) > default positions. `withDefaults` in storage.ts migrates the old
   4-table shape (positions.bySport, sportCodes, officials.countBySport).
 - The original uploaded .xlsx is kept in localStorage (base64) and re-opened for the Excel export.
+- "Save draft" / "Open…" (`src/lib/draftFile.ts`): one .json with `app: 'sup-draft-board'`, `fileVersion`, the draft,
+  the original .xlsx (base64) and settings. Bump `FILE_VERSION` only for changes old versions can't read.
 - Name boxes are keyed `"<shiftId or officialSlotId>:<boxIndex>"`. `NavContext` (src/components/inputs.tsx)
   handles Enter/Tab focus movement and drag-and-drop (`setBoxes` reducer action = one undo step).
 - Sup shift numbers are always computed 1..N across the week (`shiftNumbers`), never stored.

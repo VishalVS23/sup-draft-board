@@ -98,14 +98,18 @@ export const saveSettings = (s: Settings) => localStorage.setItem(KEYS.settings,
 export function loadDraft(): Draft | null {
   try {
     const d = JSON.parse(localStorage.getItem(KEYS.draft) ?? 'null');
-    if (!d) return null;
-    d.officials ??= []; // drafts saved before the Officials tab existed
-    // (Shift.sportId / OfficialSlot.sportId are optional, so older drafts need nothing else.)
-    d.version = 2;
-    return d as Draft;
+    return d ? normalizeDraft(d) : null;
   } catch {
     return null;
   }
+}
+
+/** Bring a draft saved by an older version up to date (used for autosave and saved draft files). */
+export function normalizeDraft(d: Draft): Draft {
+  d.officials ??= []; // drafts saved before the Officials tab existed
+  // (Shift.sportId / OfficialSlot.sportId are optional, so older drafts need nothing else.)
+  d.version = 2;
+  return d;
 }
 export function saveDraft(d: Draft | null) {
   if (d) localStorage.setItem(KEYS.draft, JSON.stringify(d));
@@ -114,14 +118,21 @@ export function saveDraft(d: Draft | null) {
 
 export function saveOriginal(buf: ArrayBuffer | null) {
   if (!buf) return localStorage.removeItem(KEYS.original);
-  const bytes = new Uint8Array(buf);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  localStorage.setItem(KEYS.original, btoa(bin));
+  localStorage.setItem(KEYS.original, toBase64(buf));
 }
 export function loadOriginal(): ArrayBuffer | null {
   const b64 = localStorage.getItem(KEYS.original);
-  if (!b64) return null;
+  return b64 ? fromBase64(b64) : null;
+}
+
+/** File bytes -> base64 text (so the .xlsx can live in localStorage or a JSON file). */
+export function toBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+export function fromBase64(b64: string): ArrayBuffer {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);

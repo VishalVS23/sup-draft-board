@@ -9,7 +9,8 @@ import {
 } from './lib/draft';
 import { fullNameFor, resolvePerson, suggest } from './lib/roster';
 import { refsFor, resyncSlots } from './lib/sports';
-import { loadDraft, loadSettings, saveDraft, saveOriginal, saveSettings } from './lib/storage';
+import { download, loadDraft, loadOriginal, loadSettings, saveDraft, saveOriginal, saveSettings } from './lib/storage';
+import { draftFileName, makeDraftFile, readDraftFile } from './lib/draftFile';
 import { effectiveYear } from './lib/w2w';
 import { NavContext, type NavApi } from './components/inputs';
 import { SupGrid } from './components/SupGrid';
@@ -107,11 +108,22 @@ export default function App() {
     }
   };
 
-  // Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z). Inside a box you're still typing in, the browser's own undo wins.
+  // Latest saveDraftFile for the key handler below (which is only set up once per modal change).
+  const saveRef = useRef(() => {});
+  useEffect(() => void (saveRef.current = saveDraftFile));
+
+  // Ctrl+S saves a draft file. Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z). Inside a box you're still typing in, the browser's own undo wins.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || modal) return;
+      if (!(e.ctrlKey || e.metaKey)) return;
       const k = e.key.toLowerCase();
+      if (k === 's') {
+        // Ctrl+S = save a draft file (instead of the browser's "save page"). Works with a window open too.
+        e.preventDefault();
+        saveRef.current();
+        return;
+      }
+      if (modal) return;
       if (k !== 'z' && k !== 'y') return;
       if ((e.target as HTMLElement).dataset?.dirty === 'true') return;
       e.preventDefault();
@@ -122,7 +134,9 @@ export default function App() {
   }, [modal]);
 
   // ---- Import ----
+  // One "open" for both kinds of file: a blank director .xlsx, or a saved draft (.json).
   const onFile = async (file: File) => {
+    if (/\.json$/i.test(file.name)) return openDraftFile(file);
     try {
       const buffer = await file.arrayBuffer();
       const res = await parseWorkbookBuffer(buffer.slice(0), file.name);
@@ -131,6 +145,30 @@ export default function App() {
       alert(`Couldn't read that file: ${(e as Error).message}`);
     }
   };
+  // ---- Saved draft files (whole draft + original .xlsx + settings in one .json) ----
+  const saveDraftFile = () => {
+    if (!draft) return;
+    download(draftFileName(draft), makeDraftFile(draft, loadOriginal(), settings), 'application/json');
+  };
+  const openDraftFile = async (file: File) => {
+    let opened;
+    try {
+      opened = readDraftFile(await file.text());
+    } catch (e) {
+      return alert(`Couldn't open that file: ${(e as Error).message}`);
+    }
+    if (draft && !confirm('Replace the current draft with this saved draft? (Save the current one first if you need it.)')) return;
+    if (opened.settings && confirm(
+      'Also use the settings saved in this file (WhenToWork names, sports & positions, CSV columns)?\n\n' +
+      "OK = use the file's settings.  Cancel = keep this browser's settings.",
+    )) setSettings({ ...opened.settings, fontSize: settings.fontSize, theme: settings.theme });
+    saveOriginal(opened.original);
+    dispatch({ type: 'load', draft: opened.draft });
+    setPending(null);
+    setTab('sups');
+    if (!opened.original) alert('This saved draft has no original Excel file, so "Completed Excel" export won\'t work until you import the .xlsx again. The WhenToWork CSV still works.');
+  };
+
   const startDraft = () => {
     if (!pending) return;
     if (draft && !confirm('Replace the current draft with this file? (Export it first if you need it.)')) return;
@@ -205,9 +243,14 @@ export default function App() {
           <button onClick={() => setSettings({ ...settings, fontSize: Math.min(28, settings.fontSize + 2) })} title="Bigger text">A+</button>
           <button onClick={() => setSettings({ ...settings, theme: dark ? 'light' : 'dark' })} title={dark ? 'Light mode' : 'Dark mode'}>{dark ? '☀' : '☾'}</button>
           <button onClick={() => setModal('settings')}>Settings</button>
-          <label className="button" title="Start over with a new draft file">
-            New file
-            <input type="file" accept=".xlsx" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+          <button onClick={saveDraftFile} title="Download the whole draft as one file (Ctrl+S). Open it later or on another computer.">Save draft</button>
+          <label className="button" title="Open a saved draft (.json), or start over with a blank draft .xlsx">
+            Open…
+            <input type="file" accept=".xlsx,.json" hidden onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = ''; // so choosing the same file again still works
+              if (f) onFile(f);
+            }} />
           </label>
           <button className="primary" onClick={() => setModal('export')}>Export</button>
         </div>
@@ -302,10 +345,18 @@ function ImportScreen({ onFile, hasDraft, onBack }: { onFile: (f: File) => void;
         }}
       >
         <strong>Drop the blank draft .xlsx here</strong>
-        <span>or click to choose the file</span>
-        <input type="file" accept=".xlsx" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+        <span>or a saved draft file (.json) to pick up where you left off</span>
+        <span className="muted">or click to choose a file</span>
+        <input type="file" accept=".xlsx,.json" hidden onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) onFile(f);
+        }} />
       </label>
-      <p className="muted">Everything stays in this browser and is saved automatically. Nothing is uploaded.</p>
+      <p className="muted">
+        Everything stays in this browser and is saved automatically. Nothing is uploaded.
+        Use <strong>Save draft</strong> to keep a copy as a file (browser data can be cleared).
+      </p>
       {hasDraft && <button onClick={onBack}>← Back to the current draft</button>}
     </div>
   );

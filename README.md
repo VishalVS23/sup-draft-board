@@ -9,7 +9,8 @@ pick. When you're done, you export:
 3. **A "who works when" summary** to paste into an email.
 
 There is no backend and no login. Everything stays in your browser and is **autosaved** (localStorage),
-so a refresh never loses the draft. Clearing your browser data does delete it, so export when you're done.
+so a refresh never loses the draft. Clearing your browser data does delete it, so click **Save draft**
+(or Ctrl+S) to keep a copy as a file. See [Saving and opening draft files](#saving-and-opening-draft-files).
 
 ---
 
@@ -87,6 +88,16 @@ the title, and the picking order. Check that every shift is there, fix the year 
 - Type official names like sup names. **+ official** adds a box and **×** removes one.
 - Empty boxes are exported as **open shifts** (unassigned in WhenToWork). That gives you the skeleton
   of ref shifts to fill in later. You can turn this off in the Export window or in Settings.
+
+### Saving and opening draft files
+- **Save draft** (or **Ctrl+S**) downloads the whole draft as one file, e.g. `Draft 1 - saved draft.json`.
+  It holds every name and shift edit, the official slots, the original director `.xlsx` (so the Completed Excel
+  export still works), and your settings.
+- **Open…** (top bar) or the start screen takes either a blank director `.xlsx` or a saved draft `.json`.
+  Opening a saved draft asks before replacing the current one, and asks whether to also use the settings saved
+  in the file (OK) or keep this browser's settings (Cancel). Text size and theme always stay as they are.
+- Use it to back up mid-draft, move to another computer, or hand the draft to whoever finishes it.
+  Undo history isn't saved in the file.
 
 ### 4. Export
 Click **Export**:
@@ -167,5 +178,6 @@ are left out of the Excel file (with a warning). They are still in the WhenToWor
 | `src/lib/w2wImport.ts` | Reading a WhenToWork CSV to auto-fill names/positions |
 | `src/lib/summary.ts` | "Who works when" text |
 | `src/lib/storage.ts` | Autosave + downloads |
+| `src/lib/draftFile.ts` | Saved draft files (draft + original .xlsx + settings in one .json) |
 | `src/components/*` | The screens (grid, officials, sidebar, settings, export) |
 | `src/test/*` | Unit tests (`fixture.ts` builds a fake draft workbook) |
