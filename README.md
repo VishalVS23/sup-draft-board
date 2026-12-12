@@ -66,6 +66,12 @@ the title, and the picking order. Check that every shift is there, fix the year 
 - **1 or 2 sups per shift** (Settings → General). The default is 1: a single box that suggests anyone.
   With 2, each shift shows "Returner" and "New kid" boxes. In 1-person mode, **+ add 2nd person** adds
   a second box to one shift (e.g. a trainee shadowing) and **×** removes it.
+- **One list or Returners/New kids** (Settings → General): by default the sidebar shows one **Supervisors** list in the
+  sheet's order. Tick *Split supervisors into Returners and New kids* for the start of a semester: the sidebar then
+  splits at the sheet's `New Kids` header, and 2-per-shift mode labels the boxes "Returner" and "New kid".
+- **Adding a supervisor** who isn't on the sheet: Settings → Roster & names → *Add a sup not on the sheet*. They're
+  added to this week's draft only (a new week's sheet starts fresh), and the Completed Excel has no row of theirs to
+  put a `p` next to. You can also just type any name in a box. It works, it's marked orange as "not on roster".
 - **Sidebar**: picking order, each person's shift count and hours, a **p** once they have a shift, and
   **Up next** (a guide only, since anyone can be typed anywhere).
 - **Warnings** (never blocking): a red box means the same person has overlapping shifts on the same day.

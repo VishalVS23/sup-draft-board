@@ -37,6 +37,7 @@ interface NameBoxProps {
   /** Returns roster matches for what's typed, best first. */
   suggest: (text: string) => Person[];
   /** Full WhenToWork name for a suggestion (shown small). */
+  /** Small grey text next to a suggestion, e.g. "sup · Cedrick Johnson". */
   detail?: (p: Person) => string;
   warn?: { level: 'error' | 'warn'; text: string };
   onCommit: (text: string) => void;
@@ -141,7 +142,7 @@ export function NameBox({ boxKey, value, placeholder, suggest, detail, warn, onC
               }}
             >
               <span>{p.short}</span>
-              <small>{groupLabel(p.group)}{detail?.(p) ? ` · ${detail(p)}` : ''}</small>
+              <small>{detail?.(p)}</small>
             </li>
           ))}
         </ul>
@@ -150,8 +151,9 @@ export function NameBox({ boxKey, value, placeholder, suggest, detail, warn, onC
   );
 }
 
-export const groupLabel = (g: Person['group']) =>
-  ({ returner: 'returner', new: 'new kid', extra: 'added', official: 'official' })[g];
+/** Small label for a person's group. With `split` off (one supervisors list), returners and new kids are just "sup". */
+export const groupLabel = (g: Person['group'], split = true) =>
+  !split && (g === 'returner' || g === 'new') ? 'sup' : ({ returner: 'returner', new: 'new kid', extra: 'added', official: 'official' })[g];
 
 interface CommitInputProps {
   value: string;

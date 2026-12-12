@@ -133,6 +133,11 @@ export interface SportRule {
 export interface Settings {
   /** Year used for dates. null = current year. */
   year: number | null;
+  /**
+   * Show supervisors as "Returners" and "New kids" (from the sheet's "New Kids" header), as at the start of a
+   * semester. Off = one "Supervisors" list, in sheet order.
+   */
+  rosterGroups: boolean;
   /** Times without AM/PM are treated as PM. */
   assumePM: boolean;
   fontSize: number;

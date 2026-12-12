@@ -42,6 +42,7 @@ export function SupGrid(props: Props) {
 function ShiftCard({ shift, dayIndex, draft, settings, numbers, warnings, dispatch, suggest, detail, normalize, onCopyToOfficials }: Props & { shift: Shift; dayIndex: number }) {
   const [editing, setEditing] = useState(shift.isNew && !shift.sport);
   const two = draft.supsPerShift === 2;
+  const split = two && settings.rosterGroups; // 2 boxes labelled Returner / New kid
   const showSecond = showsSecondBox(shift, draft.supsPerShift);
   const num = numbers.get(shift.id);
   const filled = shift.names.some((n) => n.trim());
@@ -58,8 +59,8 @@ function ShiftCard({ shift, dayIndex, draft, settings, numbers, warnings, dispat
     <NameBox
       boxKey={`${shift.id}:${slot}`}
       value={shift.names[slot]}
-      placeholder={two ? (slot === 0 ? 'Returner' : 'New kid') : slot === 0 ? 'Sup' : '2nd person'}
-      suggest={(t) => suggest(t, two ? (slot === 0 ? 'returner' : 'new') : undefined)}
+      placeholder={split ? (slot === 0 ? 'Returner' : 'New kid') : slot === 0 ? 'Sup' : two ? 'Sup' : '2nd person'}
+      suggest={(t) => suggest(t, split ? (slot === 0 ? 'returner' : 'new') : undefined)}
       detail={detail}
       warn={warnFor(slot)}
       onCommit={(v) => dispatch({ type: 'setName', shiftId: shift.id, slot, value: normalize(v) })}

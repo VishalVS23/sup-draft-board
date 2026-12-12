@@ -7,11 +7,13 @@ interface Props {
   notes: string[];
   year: number;
   onYear: (y: number) => void;
+  /** Settings → General: show Returners and New kids separately. */
+  split: boolean;
   onCancel: () => void;
   onStart: () => void;
 }
 
-export function PreviewModal({ draft, notes, year, onYear, onCancel, onStart }: Props) {
+export function PreviewModal({ draft, notes, year, onYear, split, onCancel, onStart }: Props) {
   const total = draft.days.reduce((n, d) => n + d.shifts.length, 0);
   let num = 1;
   return (
@@ -46,11 +48,15 @@ export function PreviewModal({ draft, notes, year, onYear, onCancel, onStart }: 
           ))}
         </div>
         <h3>Picking order</h3>
-        <p>
-          <strong>Returners:</strong> {draft.roster.filter((p) => p.group === 'returner').map((p) => p.short).join(', ') || '—'}
-          <br />
-          <strong>New kids:</strong> {draft.roster.filter((p) => p.group === 'new').map((p) => p.short).join(', ') || '—'}
-        </p>
+        {split ? (
+          <p>
+            <strong>Returners:</strong> {draft.roster.filter((p) => p.group === 'returner').map((p) => p.short).join(', ') || '—'}
+            <br />
+            <strong>New kids:</strong> {draft.roster.filter((p) => p.group === 'new').map((p) => p.short).join(', ') || '—'}
+          </p>
+        ) : (
+          <p><strong>Supervisors ({draft.roster.length}):</strong> {draft.roster.map((p) => p.short).join(', ') || '—'}</p>
+        )}
         <div className="modal-actions">
           <button onClick={onCancel}>Cancel</button>
           <button className="primary" onClick={onStart}>Looks right — start drafting</button>

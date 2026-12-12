@@ -81,8 +81,12 @@ function General({ draft, settings, set, dispatch }: { draft: Draft | null; sett
             </button>
           ))}
         </span>
-        <small>1 = one box per shift (any roster name, "+ add 2nd person" for extras). 2 = "Returner" + "New kid" boxes. Saved with this draft.</small>
+        <small>1 = one box per shift (any roster name, "+ add 2nd person" for extras). 2 = two boxes on every shift ("Returner" + "New kid" when split below). Saved with this draft.</small>
       </div>
+      <label className="check">
+        <input type="checkbox" checked={settings.rosterGroups} onChange={(e) => set({ rosterGroups: e.target.checked })} />
+        Split supervisors into Returners and New kids (start of semester)
+      </label>
       <label>
         Year for dates
         <input type="number" value={settings.year ?? new Date().getFullYear()} onChange={(e) => set({ year: Number(e.target.value) || null })} />
@@ -129,7 +133,7 @@ function Roster({ draft, settings, onSettings, dispatch }: { draft: Draft | null
   const row = (p: Person, remove?: () => void) => (
     <tr key={p.id}>
       <td>{p.short}</td>
-      <td className="muted">{groupLabel(p.group)}</td>
+      <td className="muted">{groupLabel(p.group, settings.rosterGroups)}</td>
       <td>
         <input value={settings.people[p.id]?.fullName ?? fullNameFor(p, settings)} placeholder="Exact WhenToWork name"
           className={fullNameFor(p, settings) ? '' : 'missing'}

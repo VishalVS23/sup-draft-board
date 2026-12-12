@@ -12,7 +12,7 @@ import { refsFor, resyncSlots } from './lib/sports';
 import { download, loadDraft, loadOriginal, loadSettings, saveDraft, saveOriginal, saveSettings } from './lib/storage';
 import { draftFileName, makeDraftFile, readDraftFile } from './lib/draftFile';
 import { effectiveYear } from './lib/w2w';
-import { NavContext, type NavApi } from './components/inputs';
+import { NavContext, groupLabel, type NavApi } from './components/inputs';
 import { SupGrid } from './components/SupGrid';
 import { OfficialsTab } from './components/OfficialsTab';
 import { Sidebar } from './components/Sidebar';
@@ -185,7 +185,8 @@ export default function App() {
   // ---- Names: autocomplete + normalizing ("ced" -> "Cedrick") ----
   const supSuggest = (t: string, prefer?: Person['group']) => (draft ? suggest(t, [...draft.roster, ...officialsRoster], settings, prefer) : []);
   const offSuggest = (t: string) => (draft ? suggest(t, [...officialsRoster, ...draft.roster], settings, 'official') : []);
-  const detail = (p: Person) => fullNameFor(p, settings);
+  // Suggestion hint: group + WhenToWork name, e.g. "sup · Cedrick Johnson".
+  const detail = (p: Person) => [groupLabel(p.group, settings.rosterGroups), fullNameFor(p, settings)].filter(Boolean).join(' · ');
   const normalizeWith = (people: Person[]) => (t: string) => resolvePerson(t, people, settings)?.short ?? t.trim();
 
   // ---- Official slots ----
@@ -206,6 +207,7 @@ export default function App() {
             draft={pending.draft}
             notes={pending.notes}
             year={effectiveYear(settings)}
+            split={settings.rosterGroups}
             onYear={(y) => setSettings({ ...settings, year: y })}
             onCancel={() => setPending(null)}
             onStart={startDraft}
@@ -293,10 +295,13 @@ export default function App() {
         {tab === 'sups' ? (
           <Sidebar
             title="Picking order"
-            groups={[
+            groups={settings.rosterGroups ? [
               { label: 'Returners', people: draft.roster.filter((p) => p.group === 'returner') },
               { label: 'New kids', people: draft.roster.filter((p) => p.group === 'new') },
               { label: 'Added', people: draft.roster.filter((p) => p.group === 'extra') },
+            ] : [
+              // One list (Settings → General): everyone in sheet order, people added in Settings at the end.
+              { label: 'Supervisors', people: draft.roster },
             ]}
             stats={supStats}
             next={upNext(draft, supStats)}

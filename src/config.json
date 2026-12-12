@@ -1,6 +1,7 @@
 {
   "year": null,
   "assumePM": true,
+  "rosterGroups": false,
   "fontSize": 18,
   "theme": "system",
   "people": {},
