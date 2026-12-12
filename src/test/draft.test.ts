@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseWorkbookBuffer } from '../lib/parseWorkbook';
-import { findWarnings, personStats, assignments, supCellText } from '../lib/draft';
+import { findWarnings, personStats, assignments, supCellText, pickQueue, newPicks } from '../lib/draft';
 import { reducer, type History } from '../lib/reducer';
 import { buildFixture, testSettings } from './fixture';
 
@@ -77,3 +77,25 @@ describe('drag-and-drop box changes', async () => {
 });
 
 
+
+describe('presenter helpers: pick queue and new picks', async () => {
+  const settings = testSettings();
+  const h0 = await fresh();
+  const a = shiftId(h0, 0, 0), b = shiftId(h0, 0, 1);
+  const h1 = reducer(h0, { type: 'setName', shiftId: a, slot: 0, value: 'Cedrick' });
+  const queue = (h: History) => pickQueue(h.present!, personStats(assignments(h.present!, settings))).map((p) => p.short);
+
+  it('queue is picking order (returners first) minus people with a shift', () => {
+    expect(queue(h0)).toEqual(['Cedrick', 'Maya', 'Jordan', 'Priya', 'Sam']);
+    expect(queue(h1)).toEqual(['Maya', 'Jordan', 'Priya', 'Sam']);
+  });
+
+  it('a typed name is a new pick', () => expect(newPicks(h0.present!, h1.present!)).toEqual([{ key: `${a}:0`, name: 'Cedrick' }]));
+
+  it('a swap is two picks; clearing a box is none', () => {
+    const h2 = reducer(h1, { type: 'setName', shiftId: b, slot: 0, value: 'Maya' });
+    const swapped = reducer(h2, { type: 'setBoxes', changes: [{ key: `${b}:0`, value: 'Cedrick' }, { key: `${a}:0`, value: 'Maya' }] });
+    expect(newPicks(h2.present!, swapped.present!)).toHaveLength(2);
+    expect(newPicks(h1.present!, reducer(h1, { type: 'undo' }).present!)).toEqual([]);
+  });
+});

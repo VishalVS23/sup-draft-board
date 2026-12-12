@@ -91,6 +91,18 @@ the title, and the picking order. Check that every shift is there, fix the year 
 - Empty boxes are exported as **open shifts** (unassigned in WhenToWork). That gives you the skeleton
   of ref shifts to fill in later. You can turn this off in the Export window or in Settings.
 
+### Presenter window (for Zoom)
+Click **Present** in the top bar. A second window opens with a big, clean, read-only board: **On the clock**
+(the next person in picking order with no shift, and the few after them), the **Latest pick** (name, shift #,
+sport, facility, time), how many spots are picked, and every shift by day with open spots marked **Open**.
+The shift that was just picked flashes green.
+- In Zoom, choose **Share screen → that window**, and keep typing in the main window. The presenter window updates
+  the moment the main window autosaves, so nothing else is needed.
+- It follows the main window's theme and text size (A−/A+). Browser zoom (Ctrl + / Ctrl −) works too.
+- If the browser blocks the pop-up, allow pop-ups for the site, or open the same address with `?present` at the end.
+- "On the clock" is a guide only, like **Up next** in the sidebar. Opening another draft or a big undo doesn't
+  count as a pick.
+
 ### Coverage check (Fusion Play)
 Click **Coverage** in the top bar and load the week's game schedule exported from Fusion Play (`.csv` or `.xlsx`).
 It only reads the file. Nothing in the draft changes, and the lists update live as you edit the draft.
@@ -199,5 +211,6 @@ are left out of the Excel file (with a warning). They are still in the WhenToWor
 | `src/lib/summary.ts` | "Who works when" text |
 | `src/lib/storage.ts` | Autosave + downloads |
 | `src/lib/draftFile.ts` | Saved draft files (draft + original .xlsx + settings in one .json) |
+| `src/components/PresenterView.tsx` | The presenter window (`?present`); follows the autosave via `watchSaved` |
 | `src/components/*` | The screens (grid, officials, sidebar, settings, export, coverage) |
 | `src/test/*` | Unit tests (`fixture.ts` builds a fake draft workbook) |

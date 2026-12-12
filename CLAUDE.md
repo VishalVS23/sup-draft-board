@@ -30,6 +30,8 @@ The README has user docs and a code map.
   the original .xlsx (base64) and settings. Bump `FILE_VERSION` only for changes old versions can't read.
 - Name boxes are keyed `"<shiftId or officialSlotId>:<boxIndex>"`. `NavContext` (src/components/inputs.tsx)
   handles Enter/Tab focus movement and drag-and-drop (`setBoxes` reducer action = one undo step).
+- Presenter window = same page with `?present` (switch in main.tsx). Read-only; it re-reads localStorage on the
+  browser's `storage` event (`watchSaved`) and spots picks with `newPicks` (more than 2 changes at once = not a pick).
 - Sup shift numbers are always computed 1..N across the week (`shiftNumbers`), never stored.
 - Days with added/deleted shifts get their Excel block rewritten. Otherwise cells are edited in place. Changes = yellow FFFF00.
 

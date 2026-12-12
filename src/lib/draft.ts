@@ -198,10 +198,33 @@ export function slotFromShift(s: Shift, dayIndex: number, count: number, assumeP
   };
 }
 
+/** Everyone with no shift yet, in picking order (returners first). A guide only: anyone can be typed anywhere. */
+export function pickQueue(draft: Draft, stats: Map<string, PersonStats>): Person[] {
+  const ordered = [...draft.roster.filter((p) => p.group === 'returner'), ...draft.roster.filter((p) => p.group !== 'returner')];
+  return ordered.filter((p) => !stats.has(p.id));
+}
+
 /** Who should pick next: first person in picking order with no shift yet (a guide only). */
 export function upNext(draft: Draft, stats: Map<string, PersonStats>): Person | null {
-  const ordered = [...draft.roster.filter((p) => p.group === 'returner'), ...draft.roster.filter((p) => p.group !== 'returner')];
-  return ordered.find((p) => !stats.has(p.id)) ?? null;
+  return pickQueue(draft, stats)[0] ?? null;
+}
+
+/** Every sup name box, keyed "<shiftId>:<boxIndex>", with its trimmed text ('' = empty). */
+export function supBoxValues(draft: Draft): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const d of draft.days) for (const s of d.shifts) s.names.forEach((n, i) => map.set(`${s.id}:${i}`, n.trim()));
+  return map;
+}
+
+/**
+ * Sup boxes that got a (different) name between two versions of the draft: the new picks.
+ * Boxes that were cleared aren't picks, so they're left out.
+ */
+export function newPicks(before: Draft, after: Draft): { key: string; name: string }[] {
+  const old = supBoxValues(before);
+  return [...supBoxValues(after)]
+    .filter(([key, name]) => name && name !== old.get(key))
+    .map(([key, name]) => ({ key, name }));
 }
 
 /** Fill {placeholders} in a template like "{facility} - Shift {number}". */

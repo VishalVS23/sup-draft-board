@@ -249,3 +249,42 @@ td.bad-pos { color: var(--warn); font-weight: 700; }
 .namebox.drag-over input { outline: 3px dashed var(--accent); outline-offset: 1px; background: var(--accent-soft); }
 .sidebar li[draggable] { cursor: grab; }
 .sidebar li[draggable]:hover { background: var(--hover); }
+
+/* ---- Presenter window (?present): big, read-only board for screen-sharing ---- */
+.presenter { min-height: 100vh; display: flex; flex-direction: column; gap: 0.8rem; padding: 1rem 1.2rem; background: var(--bg); }
+.presenter.empty { align-items: center; justify-content: center; text-align: center; color: var(--muted); }
+.pres-head { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
+.pres-head h1 { margin: 0; font-size: 1.6rem; flex: 1; }
+.pres-progress { display: flex; flex-direction: column; gap: 0.25rem; min-width: 16rem; font-size: 1rem; }
+.pres-progress .bar { height: 0.6rem; background: var(--line); border-radius: 99px; overflow: hidden; }
+.pres-progress .bar div { height: 100%; background: var(--accent); transition: width 0.4s ease; }
+.pres-hero { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+.pres-clock, .pres-latest { background: var(--card); border-radius: 12px; padding: 0.8rem 1.1rem; box-shadow: 0 1px 3px var(--shadow); }
+.pres-clock { border-left: 0.4rem solid var(--accent); }
+.pres-latest { border-left: 0.4rem solid var(--ok); }
+.presenter .label { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+.presenter .big { font-size: 2.6rem; font-weight: 800; line-height: 1.15; }
+.presenter .then { color: var(--muted); font-size: 1.05rem; margin-top: 0.2rem; }
+.pres-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.7rem; align-items: start; }
+.pres-day { background: var(--day); border-radius: 10px; padding: 0.5rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.pres-day h2 { margin: 0.1rem 0.2rem 0.2rem; font-size: 1.1rem; }
+.pres-day .date { color: var(--muted); font-weight: 400; }
+.pres-shift { background: var(--card); border-radius: 8px; padding: 0.4rem 0.55rem; border: 2px solid transparent; }
+.pres-shift .top { display: flex; gap: 0.4rem; align-items: baseline; }
+.pres-shift .num { font-weight: 800; color: var(--accent); }
+.pres-shift .sport { font-weight: 700; flex: 1; }
+.pres-shift .time, .pres-shift .fac { color: var(--muted); font-size: 0.85rem; }
+.pres-shift .time { white-space: nowrap; }
+.pres-shift .who { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.25rem; }
+.pres-shift .name { font-weight: 700; font-size: 1.1rem; }
+.pres-shift .slot { border: 1.5px dashed var(--accent); color: var(--accent); border-radius: 6px; padding: 0 0.45rem; font-weight: 700; font-size: 0.85rem; }
+.pres-shift.open { border-color: var(--accent-soft); }
+.pres-shift.taken { opacity: 0.72; }
+.pres-shift.taken .name { color: var(--ok); }
+/* The shift that was just picked flashes, then settles. */
+.pres-shift.fresh { opacity: 1; animation: pres-flash 2.4s ease-out; border-color: var(--ok); }
+@keyframes pres-flash { 0%, 35% { background: var(--counter-done-bg); transform: scale(1.04); } 100% { background: var(--card); transform: none; } }
+.pres-latest .pop { animation: pres-pop 0.5s ease-out; }
+@keyframes pres-pop { from { transform: translateY(0.6rem); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pres-shift.fresh, .pres-latest .pop { animation: none; } }
+@media (max-width: 700px) { .pres-hero { grid-template-columns: 1fr; } }

@@ -19,6 +19,7 @@ import { Sidebar } from './components/Sidebar';
 import { PreviewModal } from './components/PreviewModal';
 import { ExportModal } from './components/ExportModal';
 import { SettingsModal } from './components/SettingsModal';
+import { useTheme } from './components/useTheme';
 import { CoverageModal, type LoadedSchedule } from './components/CoverageModal';
 
 type Pending = { draft: Draft; notes: string[]; buffer: ArrayBuffer };
@@ -43,17 +44,8 @@ export default function App() {
   useEffect(() => saveDraft(draft), [draft]);
   useEffect(() => void (document.documentElement.style.fontSize = `${settings.fontSize}px`), [settings.fontSize]);
 
-  // ---- Light / dark mode ----
-  // "system" follows the computer's setting (and updates live if it changes).
-  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => setSystemDark(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  const dark = settings.theme === 'dark' || (settings.theme === 'system' && systemDark);
-  useEffect(() => void (document.documentElement.dataset.theme = dark ? 'dark' : 'light'), [dark]);
+  // ---- Light / dark mode ("system" follows the computer's setting) ----
+  const dark = useTheme(settings.theme);
 
   // ---- Derived data (recomputed when the draft or settings change) ----
   const officialsRoster = useMemo(() => officialPeople(settings), [settings]);
@@ -172,6 +164,15 @@ export default function App() {
     if (!opened.original) alert('This saved draft has no original Excel file, so "Completed Excel" export won\'t work until you import the .xlsx again. The WhenToWork CSV still works.');
   };
 
+  // ---- Presenter window (share it on Zoom; it follows this window's autosave) ----
+  const openPresenter = () => {
+    // Same page with "?present". The name 'supPresenter' reuses the window if it's already open.
+    const url = `${location.pathname}?present`;
+    const w = window.open(url, 'supPresenter', 'popup,width=1280,height=800');
+    if (!w) alert('The browser blocked the presenter window. Allow pop-ups for this site, or open this address in a new tab:\n' + location.href.split('?')[0] + '?present');
+    else w.focus();
+  };
+
   const startDraft = () => {
     if (!pending) return;
     if (draft && !confirm('Replace the current draft with this file? (Export it first if you need it.)')) return;
@@ -245,6 +246,7 @@ export default function App() {
           <button onClick={() => setSettings({ ...settings, fontSize: Math.max(12, settings.fontSize - 2) })} title="Smaller text">A−</button>
           <button onClick={() => setSettings({ ...settings, fontSize: Math.min(28, settings.fontSize + 2) })} title="Bigger text">A+</button>
           <button onClick={() => setSettings({ ...settings, theme: dark ? 'light' : 'dark' })} title={dark ? 'Light mode' : 'Dark mode'}>{dark ? '☀' : '☾'}</button>
+          <button onClick={openPresenter} title="Open a big, clean board in its own window to share on Zoom. It updates live as you type here.">Present</button>
           <button onClick={() => setModal('coverage')} title="Check the draft against the Fusion Play game schedule">Coverage</button>
           <button onClick={() => setModal('settings')}>Settings</button>
           <button onClick={saveDraftFile} title="Download the whole draft as one file (Ctrl+S). Open it later or on another computer.">Save draft</button>

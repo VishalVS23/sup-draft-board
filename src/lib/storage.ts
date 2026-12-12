@@ -116,6 +116,21 @@ export function saveDraft(d: Draft | null) {
   else localStorage.removeItem(KEYS.draft);
 }
 
+/**
+ * Call `onChange` when ANOTHER window of this app saves the draft or settings (used by the presenter
+ * window). The browser fires a "storage" event in every other tab of the same site when localStorage
+ * changes, so the main window needs to do nothing extra. Returns a function that stops listening.
+ */
+export function watchSaved(onChange: (what: 'draft' | 'settings') => void): () => void {
+  const listener = (e: StorageEvent) => {
+    // e.key is null when all storage was cleared: reload both.
+    if (e.key === null || e.key === KEYS.draft) onChange('draft');
+    if (e.key === null || e.key === KEYS.settings) onChange('settings');
+  };
+  window.addEventListener('storage', listener);
+  return () => window.removeEventListener('storage', listener);
+}
+
 export function saveOriginal(buf: ArrayBuffer | null) {
   if (!buf) return localStorage.removeItem(KEYS.original);
   localStorage.setItem(KEYS.original, toBase64(buf));
