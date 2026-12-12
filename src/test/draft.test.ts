@@ -3,6 +3,7 @@ import { parseWorkbookBuffer } from '../lib/parseWorkbook';
 import { findWarnings, personStats, assignments, supCellText, pickQueue, newPicks } from '../lib/draft';
 import { reducer, type History } from '../lib/reducer';
 import { buildFixture, testSettings } from './fixture';
+import { carryOverSups } from '../lib/roster';
 
 async function fresh(): Promise<History> {
   const { draft } = await parseWorkbookBuffer(await buildFixture(), 'x.xlsx');
@@ -97,5 +98,22 @@ describe('presenter helpers: pick queue and new picks', async () => {
     const swapped = reducer(h2, { type: 'setBoxes', changes: [{ key: `${b}:0`, value: 'Cedrick' }, { key: `${a}:0`, value: 'Maya' }] });
     expect(newPicks(h2.present!, swapped.present!)).toHaveLength(2);
     expect(newPicks(h1.present!, reducer(h1, { type: 'undo' }).present!)).toEqual([]);
+  });
+});
+
+describe('supervisors added in Settings carry over to the next import', async () => {
+  it('adds names not on the sheet and reports ones the sheet now lists', async () => {
+    const draft = (await fresh()).present!;
+    // Fixture roster: Cedrick, Maya Lopez, Jordan, Priya, Sam.
+    const res = carryOverSups(draft, ['Alex', 'maya', 'Maya Lopez', ' ']);
+    expect(res).toEqual({ added: ['Alex'], onSheet: ['maya', 'Maya Lopez'] });
+    expect(draft.roster.at(-1)).toMatchObject({ id: 'alex', short: 'Alex', group: 'extra', row: null });
+  });
+
+  it('removePerson only removes hand-added people', async () => {
+    let h = reducer(await fresh(), { type: 'addPerson', name: 'Alex' });
+    h = reducer(h, { type: 'removePerson', id: 'alex' });
+    h = reducer(h, { type: 'removePerson', id: 'cedrick' }); // from the sheet: kept
+    expect(h.present!.roster.map((p) => p.short)).toEqual(['Cedrick', 'Maya', 'Jordan', 'Priya', 'Sam']);
   });
 });

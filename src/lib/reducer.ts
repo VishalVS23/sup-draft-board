@@ -23,6 +23,8 @@ export type Action =
   | { type: 'setBoxes'; changes: { key: string; value: string }[] }
   | { type: 'setMode'; supsPerShift: 1 | 2 }
   | { type: 'addPerson'; name: string }
+  /** Remove a person who was added by hand (group "extra"). Names already typed in boxes stay. */
+  | { type: 'removePerson'; id: string }
   // Officials tab
   | { type: 'addSlot'; slot: Omit<OfficialSlot, 'id'> }
   | { type: 'addSlots'; slots: Omit<OfficialSlot, 'id'>[] }
@@ -131,6 +133,9 @@ export function reducer(h: History, a: Action): History {
         if (!name || d.roster.some((p) => p.id === name.toLowerCase())) return;
         d.roster.push({ id: name.toLowerCase(), sheetName: name, short: name.split(/\s+/)[0], group: 'extra', row: null });
       });
+
+    case 'removePerson':
+      return commit(h, (d) => void (d.roster = d.roster.filter((p) => !(p.id === a.id && p.group === 'extra'))));
 
     case 'addSlot':
       return commit(h, (d) => void d.officials.push({ ...a.slot, id: newId() }));

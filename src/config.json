@@ -5,6 +5,7 @@
   "fontSize": 18,
   "theme": "system",
   "people": {},
+  "extraSups": [],
   "officialsRoster": [],
   "sports": [
     { "id": "3v3", "label": "3v3", "aliases": ["3on3", "3v3 Basketball", "3on3 Basketball"], "supPosition": "3on3 Basketball Supervisor", "officialPosition": "", "refs": 0 },

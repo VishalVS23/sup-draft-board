@@ -7,7 +7,7 @@ import {
   assignments, findWarnings, officialNumbers, officialPeople,
   personStats, shiftNumbers, showsSecondBox, slotFromShift, sortedOfficials, upNext,
 } from './lib/draft';
-import { fullNameFor, resolvePerson, suggest } from './lib/roster';
+import { carryOverSups, fullNameFor, resolvePerson, suggest } from './lib/roster';
 import { refsFor, resyncSlots } from './lib/sports';
 import { download, loadDraft, loadOriginal, loadSettings, saveDraft, saveOriginal, saveSettings } from './lib/storage';
 import { draftFileName, makeDraftFile, readDraftFile } from './lib/draftFile';
@@ -135,6 +135,14 @@ export default function App() {
     try {
       const buffer = await file.arrayBuffer();
       const res = await parseWorkbookBuffer(buffer.slice(0), file.name);
+      // Supervisors added in Settings in earlier weeks (not on the director's sheet) carry over.
+      const carried = carryOverSups(res.draft, settings.extraSups);
+      if (carried.added.length) res.notes.push(`Added from Settings (not on the sheet): ${carried.added.join(', ')}`);
+      if (carried.onSheet.length) {
+        // The sheet lists them now, so Settings doesn't need to keep adding them.
+        res.notes.push(`Now on the sheet, so no longer added from Settings: ${carried.onSheet.join(', ')}`);
+        setSettings({ ...settings, extraSups: settings.extraSups.filter((n) => !carried.onSheet.includes(n.trim())) });
+      }
       setPending({ ...res, buffer });
     } catch (e) {
       alert(`Couldn't read that file: ${(e as Error).message}`);

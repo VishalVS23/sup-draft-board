@@ -145,6 +145,11 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   /** WhenToWork names + nicknames, keyed by Person.id (sups and officials). */
   people: Record<string, PersonSettings>;
+  /**
+   * Supervisors added in Settings → Roster who aren't on the director's sheet. Kept across weeks:
+   * every imported sheet gets them added to its roster (unless the sheet already lists them).
+   */
+  extraSups: string[];
   /** Officials roster: short names (their full names/aliases live in `people` under "o:<name>"). */
   officialsRoster: string[];
   /** The sport registry: one row per sport/format (Indoor vs Outdoor Soccer are separate rows). */

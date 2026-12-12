@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Draft, Person, Settings, SportRule, W2WColumn, W2WField } from '../types';
 import type { Action } from '../lib/reducer';
-import { fullNameFor } from '../lib/roster';
+import { fullNameFor, onRoster } from '../lib/roster';
 import { officialPeople } from '../lib/draft';
 import { DEFAULT_SETTINGS, download, withDefaults } from '../lib/storage';
 import { applyW2WExport, readW2WExport } from '../lib/w2wImport';
@@ -115,6 +115,19 @@ function Roster({ draft, settings, onSettings, dispatch }: { draft: Draft | null
   const [newSup, setNewSup] = useState('');
   const [newOfficial, setNewOfficial] = useState('');
 
+  // Sups not on the sheet: added to this draft AND remembered in settings, so next week's import gets them too.
+  const addSup = (raw: string) => {
+    const name = raw.trim();
+    if (!name || (draft && onRoster(name, draft.roster))) return;
+    dispatch({ type: 'addPerson', name });
+    if (!settings.extraSups.some((n) => n.trim().toLowerCase() === name.toLowerCase()))
+      onSettings({ ...settings, extraSups: [...settings.extraSups, name] });
+  };
+  const removeSup = (p: Person) => {
+    dispatch({ type: 'removePerson', id: p.id });
+    onSettings({ ...settings, extraSups: settings.extraSups.filter((n) => n.trim().toLowerCase() !== p.id) });
+  };
+
   const updatePerson = (p: Person, patch: Partial<{ fullName: string; aliases: string[] }>) => {
     const cur = settings.people[p.id] ?? { fullName: fullNameFor(p, settings), aliases: [] };
     onSettings({ ...settings, people: { ...settings.people, [p.id]: { ...cur, ...patch } } });
@@ -160,14 +173,18 @@ function Roster({ draft, settings, onSettings, dispatch }: { draft: Draft | null
       <h3>Supervisors {draft ? '(from the draft sheet)' : ''}</h3>
       <table className="roster-table">
         <thead><tr><th>Name</th><th></th><th>WhenToWork name</th><th>Nicknames</th><th></th></tr></thead>
-        <tbody>{(draft?.roster ?? []).map((p) => row(p))}</tbody>
+        <tbody>{(draft?.roster ?? []).map((p) => row(p, p.group === 'extra' ? () => removeSup(p) : undefined))}</tbody>
       </table>
       {draft && (
-        <form className="inline" onSubmit={(e) => { e.preventDefault(); dispatch({ type: 'addPerson', name: newSup }); setNewSup(''); }}>
+        <form className="inline" onSubmit={(e) => { e.preventDefault(); addSup(newSup); setNewSup(''); }}>
           <input value={newSup} onChange={(e) => setNewSup(e.target.value)} placeholder="Add a sup not on the sheet" />
           <button>Add</button>
         </form>
       )}
+      <small className="muted">
+        Sups added here are kept for every week's draft (until the director's sheet lists them), and the Completed Excel
+        adds them to the bottom of the Picking Order list in yellow.
+      </small>
 
       <h3>Officials</h3>
       <table className="roster-table">

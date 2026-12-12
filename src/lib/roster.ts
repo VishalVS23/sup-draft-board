@@ -1,5 +1,5 @@
 // Matching typed names to roster people (first name, full name, or nickname/alias).
-import type { Group, Person, Settings } from '../types';
+import type { Draft, Group, Person, Settings } from '../types';
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -58,4 +58,30 @@ export function fullNameFor(p: Person, settings: Settings): string {
   const fromSettings = settings.people[p.id]?.fullName?.trim();
   if (fromSettings) return fromSettings;
   return p.sheetName.trim().includes(' ') ? p.sheetName.trim() : '';
+}
+
+/** Is this name already on the roster? Matches the full sheet name or the short name, ignoring case. */
+export function onRoster(name: string, roster: Person[]): boolean {
+  const n = name.trim().toLowerCase();
+  return roster.some((p) => p.sheetName.toLowerCase() === n || p.short.toLowerCase() === n);
+}
+
+/**
+ * Add the supervisors kept in Settings (people not on the director's sheet) to a newly imported draft.
+ * Returns which were added, and which the sheet already lists (those can be dropped from Settings).
+ */
+export function carryOverSups(draft: Draft, extraSups: string[]): { added: string[]; onSheet: string[] } {
+  const added: string[] = [];
+  const onSheet: string[] = [];
+  for (const raw of extraSups) {
+    const name = raw.trim();
+    if (!name) continue;
+    if (onRoster(name, draft.roster)) {
+      onSheet.push(name);
+      continue;
+    }
+    draft.roster.push({ id: name.toLowerCase(), sheetName: name, short: name.split(/\s+/)[0], group: 'extra', row: null });
+    added.push(name);
+  }
+  return { added, onSheet };
 }

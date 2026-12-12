@@ -101,6 +101,22 @@ describe('completed Excel export', async () => {
     expect(ws.getCell('G5').value).toBe(5); // Monday renumbered (was 4)
   });
 
+  it('writes added sups under the Picking Order list, in yellow, with their p', async () => {
+    let h = reducer(base, { type: 'addPerson', name: 'Alex' });
+    h = reducer(h, { type: 'addPerson', name: 'Tasha' });
+    h = reducer(h, { type: 'setName', shiftId: h.present!.days[1].shifts[0].id, slot: 0, value: 'Alex' });
+    const { buffer } = await exportCompletedWorkbook(original, h.present!, settings);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buffer);
+    const ws = wb.worksheets[0];
+    // Fixture list: R3..R8 (last name Sam in R8), so added people go in R9 and R10.
+    expect(ws.getCell('R9').value).toBe('Alex');
+    expect(ws.getCell('Q9').value).toBe('p');
+    expect((ws.getCell('R9').fill as ExcelJS.FillPattern)?.fgColor?.argb).toBe('FFFFFF00');
+    expect(ws.getCell('R10').value).toBe('Tasha');
+    expect(ws.getCell('Q10').value).toBeNull(); // no shift
+  });
+
   it('names the file', () => expect(completedFileName('Draft 1 - Fall 26.xlsx')).toBe('Draft 1 - Fall 26 - Completed.xlsx'));
 });
 

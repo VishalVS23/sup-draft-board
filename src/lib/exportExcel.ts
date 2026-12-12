@@ -1,6 +1,7 @@
 // Export 1: re-open the ORIGINAL workbook and fill it in the way the director does by hand.
 //  - Sup cell = "Name" or "Name/Name" (short first names)
 //  - "p" in the column left of the Picking Order names for everyone with a shift
+//  - People added in the app are written under the Picking Order list (yellow), with their "p"
 //  - Days where shifts were added/deleted are rewritten (renumbered, black fill on unused rows)
 //  - Anything changed or added is filled yellow (FFFF00)
 // Everything else in the workbook is left alone.
@@ -96,6 +97,23 @@ export async function exportCompletedWorkbook(
     const stats = personStats(assignments(draft, settings).filter((a) => a.role === 'sup'));
     for (const p of draft.roster)
       if (p.row && stats.has(p.id)) ws.getCell(p.row, draft.rosterCol - 1).value = 'p';
+
+    // People added in the app (not on the sheet) go under the last name in the list, in yellow, with their "p".
+    // Only empty rows are used, so nothing already in the sheet is overwritten.
+    const extras = draft.roster.filter((p) => p.group === 'extra');
+    const sheetRows = draft.roster.map((p) => p.row ?? 0);
+    if (extras.length && Math.max(...sheetRows) > 0) {
+      const col = draft.rosterCol;
+      const lastRow = Math.max(...sheetRows);
+      const nameStyle = ws.getCell(lastRow, col).style;
+      let r = lastRow + 1;
+      for (const p of extras) {
+        while (r < lastRow + 200 && (cellText(ws.getCell(r, col)) || cellText(ws.getCell(r, col - 1)))) r++;
+        setCell(r, col, p.sheetName, nameStyle, true);
+        if (stats.has(p.id)) ws.getCell(r, col - 1).value = 'p';
+        r++;
+      }
+    }
   }
 
   return { buffer: (await wb.xlsx.writeBuffer()) as ArrayBuffer, warnings };
