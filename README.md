@@ -33,6 +33,8 @@ Other commands:
 | `node sample/make-sample.mjs` | Re-creates the sample draft file in `sample/` |
 
 To try it without real data, import `sample/Sample Draft - Sunday 9-6 - Friday 9-11.xlsx`.
+To try the coverage check, load `sample/Sample Fusion Play schedule - week of 9-6.csv` in the **Coverage** window
+(it is made up: the real Fusion Play export may have different columns).
 
 ## Put it on GitHub Pages
 
@@ -88,6 +90,23 @@ the title, and the picking order. Check that every shift is there, fix the year 
 - Type official names like sup names. **+ official** adds a box and **×** removes one.
 - Empty boxes are exported as **open shifts** (unassigned in WhenToWork). That gives you the skeleton
   of ref shifts to fill in later. You can turn this off in the Export window or in Settings.
+
+### Coverage check (Fusion Play)
+Click **Coverage** in the top bar and load the week's game schedule exported from Fusion Play (`.csv` or `.xlsx`).
+It only reads the file. Nothing in the draft changes, and the lists update live as you edit the draft.
+- **Columns are found by their header names**: a date (`Date`), a start time (`Start`, or one `Time` column that
+  may hold a range like `6:30 PM - 7:30 PM`), an end time (`End`, optional), the sport (`Sport`, `League`,
+  `Activity` or `Program`), the facility (`Facility`, `Location`, `Court`, `Field`...), and optionally `Status`
+  and the teams (`Home`/`Away`). The window shows which column it used for what. Games whose status says
+  cancelled, postponed or rain are skipped, and so are games outside the draft's week.
+- **A game counts as covered** when a sup shift on the same day, of the same sport, is running at the game's
+  start time. Sport names are matched through Settings → Sports & positions: a row matches when its label or an
+  alias appears in the Fusion Play name as whole words (`Indoor Soccer - CoRec` matches alias `Indoor Soccer`).
+  Without a matching row, the names are compared directly (`Flag Football - Men's` matches a `Flag Football` shift).
+- **It lists**: games with no sup shift, games that run past their shift's end, games that need refs but have no
+  official slot at that time, sup shifts with no games (cancelled? or a name that doesn't match), and Fusion Play
+  sports it couldn't match. Fix a name mismatch by adding the Fusion Play name as an alias.
+- The loaded file stays until you reload the page.
 
 ### Saving and opening draft files
 - **Save draft** (or **Ctrl+S**) downloads the whole draft as one file, e.g. `Draft 1 - saved draft.json`.
@@ -176,8 +195,9 @@ are left out of the Excel file (with a warning). They are still in the WhenToWor
 | `src/lib/exportExcel.ts` | Completed Excel export |
 | `src/lib/w2w.ts` | WhenToWork CSV rows |
 | `src/lib/w2wImport.ts` | Reading a WhenToWork CSV to auto-fill names/positions |
+| `src/lib/coverage.ts` | Coverage check: reads a Fusion Play schedule and compares games with the draft |
 | `src/lib/summary.ts` | "Who works when" text |
 | `src/lib/storage.ts` | Autosave + downloads |
 | `src/lib/draftFile.ts` | Saved draft files (draft + original .xlsx + settings in one .json) |
-| `src/components/*` | The screens (grid, officials, sidebar, settings, export) |
+| `src/components/*` | The screens (grid, officials, sidebar, settings, export, coverage) |
 | `src/test/*` | Unit tests (`fixture.ts` builds a fake draft workbook) |

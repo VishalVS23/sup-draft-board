@@ -19,6 +19,7 @@ import { Sidebar } from './components/Sidebar';
 import { PreviewModal } from './components/PreviewModal';
 import { ExportModal } from './components/ExportModal';
 import { SettingsModal } from './components/SettingsModal';
+import { CoverageModal, type LoadedSchedule } from './components/CoverageModal';
 
 type Pending = { draft: Draft; notes: string[]; buffer: ArrayBuffer };
 
@@ -27,7 +28,9 @@ export default function App() {
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
   const [pending, setPending] = useState<Pending | null>(null);
   const [tab, setTab] = useState<'sups' | 'officials'>('sups');
-  const [modal, setModal] = useState<'settings' | 'export' | null>(null);
+  const [modal, setModal] = useState<'settings' | 'export' | 'coverage' | null>(null);
+  // Fusion Play schedule loaded in the Coverage window. Kept in memory only (not autosaved).
+  const [schedule, setSchedule] = useState<LoadedSchedule | null>(null);
   const [jump, setJump] = useState('');
   const draft = hist.present;
 
@@ -242,6 +245,7 @@ export default function App() {
           <button onClick={() => setSettings({ ...settings, fontSize: Math.max(12, settings.fontSize - 2) })} title="Smaller text">A−</button>
           <button onClick={() => setSettings({ ...settings, fontSize: Math.min(28, settings.fontSize + 2) })} title="Bigger text">A+</button>
           <button onClick={() => setSettings({ ...settings, theme: dark ? 'light' : 'dark' })} title={dark ? 'Light mode' : 'Dark mode'}>{dark ? '☀' : '☾'}</button>
+          <button onClick={() => setModal('coverage')} title="Check the draft against the Fusion Play game schedule">Coverage</button>
           <button onClick={() => setModal('settings')}>Settings</button>
           <button onClick={saveDraftFile} title="Download the whole draft as one file (Ctrl+S). Open it later or on another computer.">Save draft</button>
           <label className="button" title="Open a saved draft (.json), or start over with a blank draft .xlsx">
@@ -308,6 +312,10 @@ export default function App() {
 
       {modal === 'settings' && (
         <SettingsModal draft={draft} settings={settings} onSettings={setSettings} dispatch={dispatch} onClose={() => setModal(null)} />
+      )}
+      {modal === 'coverage' && (
+        <CoverageModal draft={draft} settings={settings} loaded={schedule} onLoaded={setSchedule}
+          onOpenSettings={() => setModal('settings')} onClose={() => setModal(null)} />
       )}
       {modal === 'export' && (
         <ExportModal draft={draft} settings={settings} onSettings={setSettings} onOpenSettings={() => setModal('settings')} onClose={() => setModal(null)} />

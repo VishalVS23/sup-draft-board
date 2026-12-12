@@ -40,4 +40,6 @@ The README has user docs and a code map.
 - The WhenToWork schedule-CSV reader finds columns whose headers contain "employee" / "position". Real export headers are unverified.
 - Sport registry rows/refs come from the user (3v3 0, BVB 0, IN SOC 2, FFB=7on7 3). Outdoor soccer and 4on4 FFB
   rows are not added yet (refs unknown). W2W position list is hard-coded in `W2W_POSITIONS` (sports.ts).
+- Coverage check (`src/lib/coverage.ts`): built without a real Fusion Play export. Columns are found by header words
+  (`COLUMN_WORDS`). `sample/Sample Fusion Play schedule - week of 9-6.csv` is made up. Verify with a real export.
 - The Settings "unexpected scroll" fix (label→div, internally scrolling modal) was not checked in a browser.
