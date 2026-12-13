@@ -13,6 +13,7 @@ The README has user docs and a code map.
 - `npx tsc -p tsconfig.json`: type-check (TypeScript 7)
 - `npm run build`: type-check + build to `dist/`
 - `node sample/make-sample.mjs`: regenerates the sample draft .xlsx
+- Commits: use Bash with `git commit -F <message file>`. Windows PowerShell 5.1 mangles double quotes in `-m` messages.
 
 ## Deploy
 - Repo: https://github.com/VishalVS23/sup-draft-board (public, branch `main`)
@@ -32,6 +33,11 @@ The README has user docs and a code map.
   handles Enter/Tab focus movement and drag-and-drop (`setBoxes` reducer action = one undo step).
 - Presenter window = same page with `?present` (switch in main.tsx). Read-only; it re-reads localStorage on the
   browser's `storage` event (`watchSaved`) and spots picks with `newPicks` (more than 2 changes at once = not a pick).
+- Roster: column R of the sheet ("Picking Order", optional "New Kids" header). `settings.rosterGroups` (default off)
+  only changes the display (one "Supervisors" list vs Returners/New kids). Sups added in Settings are group `extra`,
+  kept in `settings.extraSups`, re-added to each imported sheet by `carryOverSups` (roster.ts), and written under the
+  Picking Order list (yellow) by the Excel export.
+- Coverage check (`src/lib/coverage.ts`, Coverage button): read-only comparison of a Fusion Play schedule with the draft.
 - Sup shift numbers are always computed 1..N across the week (`shiftNumbers`), never stored.
 - Days with added/deleted shifts get their Excel block rewritten. Otherwise cells are edited in place. Changes = yellow FFFF00.
 
