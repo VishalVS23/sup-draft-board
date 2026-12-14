@@ -22,6 +22,8 @@ export type Action =
   /** Set several name boxes at once (drag-and-drop move/swap = one undo step). Key = "<shift or slot id>:<box index>". */
   | { type: 'setBoxes'; changes: { key: string; value: string }[] }
   | { type: 'setMode'; supsPerShift: 1 | 2 }
+  /** No-games dates for a multi-week draft (Draft.skip). */
+  | { type: 'setSkip'; value: string }
   | { type: 'addPerson'; name: string }
   /** Remove a person who was added by hand (group "extra"). Names already typed in boxes stay. */
   | { type: 'removePerson'; id: string }
@@ -127,6 +129,8 @@ export function reducer(h: History, a: Action): History {
       });
     case 'setMode':
       return commit(h, (d) => void (d.supsPerShift = a.supsPerShift));
+    case 'setSkip':
+      return commit(h, (d) => void (d.skip = a.value));
     case 'addPerson':
       return commit(h, (d) => {
         const name = a.name.trim();

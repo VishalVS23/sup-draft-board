@@ -14,7 +14,10 @@ export function shiftNumbers(draft: Draft): Map<string, number> {
 /** Official slots sorted by day, then start time. */
 export function sortedOfficials(draft: Draft, settings: Settings): OfficialSlot[] {
   const startOf = (o: OfficialSlot) => slotRange(o, settings)?.start ?? 9999;
-  return [...draft.officials].sort((a, b) => a.dayIndex - b.dayIndex || startOf(a) - startOf(b));
+  // Slots for one date (built from games) sort by date within their weekday: Sun 11/15 before Sun 11/22.
+  const dateOf = (o: OfficialSlot) =>
+    o.date ? (o.date.month + (draft.start && o.date.month < draft.start.month ? 12 : 0)) * 100 + o.date.day : 0;
+  return [...draft.officials].sort((a, b) => a.dayIndex - b.dayIndex || dateOf(a) - dateOf(b) || startOf(a) - startOf(b));
 }
 
 /**

@@ -254,7 +254,7 @@ function Sports({ settings, set }: { settings: Settings; set: (p: Partial<Settin
       )}
       <table className="kv sports">
         <thead>
-          <tr><th>Label</th><th>Aliases (comma-separated)</th><th>Supervisor position</th><th>Official position</th><th>Refs</th><th></th></tr>
+          <tr><th>Label</th><th>Aliases (comma-separated)</th><th>Supervisor position</th><th>Official position</th><th title="Officials needed for each game being played at once">Refs per game</th><th title="For slots built from Fusion Play games: refs start this many minutes before their first game, never before the sups. Blank = same time as the sups.">Refs start (min before 1st game)</th><th></th></tr>
         </thead>
         <tbody>
           {sports.map((r, i) => (
@@ -264,6 +264,10 @@ function Sports({ settings, set }: { settings: Settings; set: (p: Partial<Settin
               <td><input list="known-positions" className={posClass(r.supPosition)} value={r.supPosition} placeholder={positions.sup} onChange={(e) => setRow(i, { supPosition: e.target.value })} /></td>
               <td><input list="known-positions" className={posClass(r.officialPosition)} value={r.officialPosition} placeholder={positions.official} onChange={(e) => setRow(i, { officialPosition: e.target.value })} /></td>
               <td><input type="number" min={0} className="num-input" value={r.refs} onChange={(e) => setRow(i, { refs: Math.max(0, Number(e.target.value) || 0) })} /></td>
+              <td>
+                <input type="number" min={0} className="num-input" value={r.refLead ?? ''} placeholder="with sups"
+                  onChange={(e) => setRow(i, { refLead: e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0) })} />
+              </td>
               <td className="nowrap">
                 <button className="icon" title="Move up (higher rows win)" onClick={() => move(i, -1)}>↑</button>
                 <button className="icon" title="Move down" onClick={() => move(i, 1)}>↓</button>
@@ -282,7 +286,7 @@ function Sports({ settings, set }: { settings: Settings; set: (p: Partial<Settin
       <label>Official position
         <input list="known-positions" className={posClass(positions.official)} value={positions.official} onChange={(e) => set({ positions: { ...positions, official: e.target.value } })} />
       </label>
-      <label>Officials per game slot
+      <label>Officials per game (sports with no row)
         <input type="number" min={0} value={officials.defaultCount} onChange={(e) => set({ officials: { ...officials, defaultCount: Math.max(0, Number(e.target.value) || 0) } })} />
       </label>
 

@@ -1,7 +1,8 @@
 // "Who works when": plain text sorted by person, handy to paste into an email.
 import type { Draft, Settings } from '../types';
 import { assignments, personStats, type Assignment } from './draft';
-import { DAY_NAMES, dateForDay, formatDate, formatTime } from './time';
+import { DAY_NAMES, formatDate, formatTime } from './time';
+import { datesForDay, slotDates } from './weeks';
 import { fullNameFor } from './roster';
 import { effectiveYear } from './w2w';
 
@@ -25,7 +26,12 @@ export function whoWorksWhen(draft: Draft, settings: Settings): string {
   for (const b of blocks) {
     lines.push(`${b.name} (${b.st.shifts} shift${b.st.shifts === 1 ? '' : 's'}, ${b.st.hours} hrs)`);
     for (const a of b.items) {
-      const date = draft.start ? formatDate(dateForDay(draft.start, a.dayIndex, year), 'ddd M/D') : DAY_NAMES[a.dayIndex];
+      // Every date in a multi-week draft: "Sun 11/15, 11/22, 12/6".
+      const slot = a.role === 'official' ? draft.officials.find((o) => o.id === a.shiftId) : undefined;
+      const dates = !draft.start ? [] : slot ? slotDates(draft, slot, year) : datesForDay(draft, a.dayIndex, a.sport, year);
+      const date = dates.length
+        ? `${formatDate(dates[0], 'ddd')} ${dates.map((d) => formatDate(d, 'M/D')).join(', ')}`
+        : DAY_NAMES[a.dayIndex];
       const time = a.range ? `${formatTime(a.range.start, 'h:mm A')} - ${formatTime(a.range.end, 'h:mm A')}` : '(time?)';
       const role = a.role === 'sup' ? 'Sup' : 'Official';
       lines.push(`   ${date}  ${time}  ${role}: ${a.sport} @ ${a.facility} (#${a.number})`);

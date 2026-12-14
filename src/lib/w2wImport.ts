@@ -4,6 +4,7 @@ import { fullNameFor } from './roster';
 
 /** Minimal CSV parser that handles quoted values ("a, b" and "" escapes). */
 export function parseCSV(text: string): string[][] {
+  text = text.replace(/^\uFEFF/, ''); // invisible "byte order mark" some programs put at the start
   const rows: string[][] = [];
   let row: string[] = [];
   let cur = '';
@@ -34,14 +35,34 @@ export interface W2WExportData {
   positions: string[];
 }
 
-/** Find the employee and position columns by their header names. */
+/** The first header that passes one of the tests, trying the tests in order (best first). */
+function pickColumn(head: string[], tests: ((h: string) => boolean)[]): number {
+  for (const test of tests) {
+    const i = head.findIndex(test);
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
+/**
+ * Find the employee and position columns by their header names.
+ * A real WhenToWork export has "Employee Number" (often blank) before "Employee Name", and "Position ID"
+ * (a number) before "Position Name", so a "...name" header is preferred, and ID/number columns are skipped.
+ */
 export function readW2WExport(csv: string): W2WExportData {
   const rows = parseCSV(csv.replace(/^﻿/, ''));
   if (rows.length < 2) throw new Error('That CSV has no data rows.');
   const head = rows[0].map((h) => h.trim().toLowerCase());
-  const empCol = head.findIndex((h) => h.includes('employee'));
-  const nameCol = empCol >= 0 ? empCol : head.findIndex((h) => h.includes('name') && !h.includes('position'));
-  const posCol = head.findIndex((h) => h.includes('position'));
+  const isIdColumn = (h: string) => /\b(id|number|no|#)\b/.test(h);
+  const nameCol = pickColumn(head, [
+    (h) => h.includes('employee') && h.includes('name'),
+    (h) => h.includes('employee') && !isIdColumn(h),
+    (h) => h.includes('name') && !h.includes('position') && !isIdColumn(h),
+  ]);
+  const posCol = pickColumn(head, [
+    (h) => h.includes('position') && h.includes('name'),
+    (h) => h.includes('position') && !isIdColumn(h),
+  ]);
   if (nameCol < 0) throw new Error('Could not find an "employee" column in that CSV.');
   const employees = new Map<string, Set<string>>();
   const positions = new Set<string>();

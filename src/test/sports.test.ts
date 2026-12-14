@@ -46,18 +46,19 @@ describe('sport matching', () => {
     expect(matchSportText('IN SOC', t)?.id).toBe('in-soc');
   });
   it('a picked registry row beats the label', () => {
-    const t = withDefaults({ ...s, sports: [...s.sports, { id: 'ffb-4on4', label: '4on4 FFB', aliases: [], supPosition: '4on4 Flag Football Supervisor', officialPosition: '4on4 Flag Football Official', refs: 2 }] });
+    const t = s; // has the built-in "4on4 FFB" row (2 refs per game)
     const sh = { sport: 'FFB', sportId: 'ffb-4on4' };
     expect(findSport(sh, t)?.id).toBe('ffb-4on4');
     expect(positionFor('official', sh, t)).toBe('4on4 Flag Football Official');
     expect(refsFor(sh, t)).toBe(2);
+    expect(refsFor({ sport: 'FFB' }, t)).toBe(3); // the label alone still means 7on7
     // A picked row that was deleted falls back to label matching.
     expect(findSport({ sport: 'FFB', sportId: 'gone' }, t)?.id).toBe('ffb-7on7');
   });
   it('unknown sports use the default positions and count', () => {
-    expect(positionFor('sup', { sport: 'Kickball' }, s)).toBe('Intramural Supervisor');
-    expect(positionFor('official', { sport: 'Kickball' }, s)).toBe('Intramural Official');
-    expect(refsFor({ sport: 'Kickball' }, s)).toBe(s.officials.defaultCount);
+    expect(positionFor('sup', { sport: 'Spikeball' }, s)).toBe('Intramural Supervisor');
+    expect(positionFor('official', { sport: 'Spikeball' }, s)).toBe('Intramural Official');
+    expect(refsFor({ sport: 'Spikeball' }, s)).toBe(s.officials.defaultCount);
   });
   it('the built-in rows and defaults only use real WhenToWork positions', () => {
     const used = [...s.sports.flatMap((r) => [r.supPosition, r.officialPosition]).filter(Boolean), s.positions.sup, s.positions.official];
@@ -80,7 +81,7 @@ describe('upgrading old settings', () => {
     expect(matchSportText('IN SOC', s)?.refs).toBe(4); // existing row updated
     const out = matchSportText('OUT SOC', s)!; // new row
     expect(out).toMatchObject({ supPosition: 'Outdoor Soccer Supervisor', officialPosition: 'Outdoor Soccer Official', refs: 3 });
-    expect(matchSportText('Basketball', s)).toBeNull(); // old placeholder guess dropped
+    expect(matchSportText('Basketball', s)?.refs).toBe(3); // old placeholder guess (6) dropped; built-in BB row kept
     expect(s.officials.exportOpenSlots).toBe(false); // other settings kept
     expect('sportCodes' in s).toBe(false);
     expect('countBySport' in s.officials).toBe(false);
@@ -88,6 +89,20 @@ describe('upgrading old settings', () => {
   it('keeps a custom default position', () => {
     const s = withDefaults({ positions: { sup: { default: 'Summer Orientation', bySport: {} }, official: { default: 'Intramural Official', bySport: {} } } } as never);
     expect(s.positions.sup).toBe('Summer Orientation');
+  });
+  it('adds newer built-in sports once, and keeps a deleted one deleted', () => {
+    // Settings saved before BB/IWP/DB/OSOC/Cornhole existed: only the first 4 rows, no sportsSeen.
+    const old = JSON.parse(JSON.stringify(testSettings()));
+    old.sports = old.sports.filter((r: { id: string }) => ['3v3', 'bvb', 'in-soc', 'ffb-7on7'].includes(r.id));
+    delete old.sportsSeen;
+    const s = withDefaults(old);
+    expect(s.sports.map((r) => r.id)).toEqual(['3v3', 'bvb', 'in-soc', 'ffb-7on7', 'bb', 'iwp', 'db', 'osoc', 'cornhole', 'ffb-4on4', 'softball', 'kickball', 'ultimate', 'pickleball', 'vb', 'tennis']);
+    // Delete BB, save, load again: it stays deleted.
+    const saved = JSON.parse(JSON.stringify({ ...s, sports: s.sports.filter((r) => r.id !== 'bb') }));
+    expect(withDefaults(saved).sports.some((r) => r.id === 'bb')).toBe(false);
+  });
+  it('a sheet label with a note in brackets finds its row', () => {
+    expect(matchSportText('Cornhole (Only 12/4)', testSettings())?.id).toBe('cornhole');
   });
   it('loads new-style settings unchanged', () => {
     const s = testSettings();

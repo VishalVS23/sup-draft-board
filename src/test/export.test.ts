@@ -47,7 +47,7 @@ describe('WhenToWork CSV', async () => {
     });
     const rows = buildW2WRows(h2.present!, settings).filter((r) => r.role === 'Official');
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toMatchObject({ employee: 'Tom Brady', position: 'Intramural Official', description: 'Gym - Shift 3', start: '6:15 PM' });
+    expect(rows[0]).toMatchObject({ employee: 'Tom Brady', position: '5on5 Basketball Official', description: 'Gym - Shift 3', start: '6:15 PM' });
     expect(rows[1].employee).toBe('');
     settings.officials.exportOpenSlots = false;
     expect(buildW2WRows(h2.present!, settings).filter((r) => r.role === 'Official')).toHaveLength(1);
@@ -139,5 +139,17 @@ describe('reading a WhenToWork schedule export', async () => {
     expect(settings.people['maya lopez'].fullName).toBe('Maya Lopez');
     expect(settings.officialsRoster).toEqual(['Tom', 'Tina']);
     expect(settings.knownPositions).toEqual(['BB Official', 'FFB Official', 'IM Supervisor']);
+  });
+
+  it('reads the real export layout: Employee Name / Position Name, not the ID columns', () => {
+    // Header copied from a real WhenToWork export; names made up.
+    const real = [
+      '"Shift ID","Schedule ID","Employee Number","Position ID","Position Name","Category","Shift Description","Date","Start Time","End Time","Duration","Day Of Week","Employee Name"',
+      '1,2,,752724400,"5on5 Basketball Supervisor",,,11/15/2026,05:30 PM,08:00 PM,   2.5,0,"Maya Lopez"',
+      '3,2,,752610166,"5on5 Basketball Official",,,11/15/2026,05:45 PM,08:00 PM,   2.25,0,"Tom Brady"',
+    ].join('\n');
+    const data = readW2WExport(real);
+    expect([...data.employees.keys()]).toEqual(['Maya Lopez', 'Tom Brady']);
+    expect(data.positions).toEqual(['5on5 Basketball Official', '5on5 Basketball Supervisor']);
   });
 });

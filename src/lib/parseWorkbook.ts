@@ -145,6 +145,15 @@ export function parseWorksheet(ws: ExcelJS.Worksheet, fileName: string): ParseRe
   // --- Roster in picking order ---
   const { roster, col: rosterCol } = parseRoster(ws, lastRow, notes);
 
+  // --- "No Games" notes (e.g. "*No Games Monday, 11/23 - Sunday, 11/29" under the blocks) ---
+  // Picks in a multi-week draft don't repeat on these dates (see weeks.ts).
+  const skipNotes: string[] = [];
+  for (let r = 1; r <= lastRow; r++)
+    for (let c = 1; c <= 20; c++) {
+      const t = cellText(ws.getCell(r, c));
+      if (/no\s+games?/i.test(t) && /\d{1,2}\/\d{1,2}/.test(t)) skipNotes.push(t.replace(/^\*+\s*/, ''));
+    }
+
   return {
     draft: {
       version: 2,
@@ -157,6 +166,7 @@ export function parseWorksheet(ws: ExcelJS.Worksheet, fileName: string): ParseRe
       rosterCol,
       supsPerShift: 1,
       officials: [],
+      skip: [...new Set(skipNotes)].join('; '),
     },
     notes,
   };

@@ -1,7 +1,9 @@
 // Export: (1) completed Excel, (2) WhenToWork CSV (sups + officials), (3) who-works-when summary.
 import { useMemo, useState } from 'react';
 import type { Draft, Settings } from '../types';
-import { buildW2WRows, missingW2WNames, positionChecker, toCSV, unknownPositions } from '../lib/w2w';
+import { buildW2WRows, effectiveYear, missingW2WNames, positionChecker, toCSV, unknownPositions } from '../lib/w2w';
+import { titleEnd, weekCount } from '../lib/weeks';
+import { dateForDay, formatDate } from '../lib/time';
 import { unmatchedSports } from '../lib/sports';
 import { completedFileName, exportCompletedWorkbook } from '../lib/exportExcel';
 import { whoWorksWhen } from '../lib/summary';
@@ -11,14 +13,19 @@ interface Props {
   draft: Draft;
   settings: Settings;
   onSettings: (s: Settings) => void;
+  /** Change the draft's no-games dates (Draft.skip). */
+  onSkip: (value: string) => void;
   onOpenSettings: () => void;
   onClose: () => void;
 }
 
 const baseName = (f: string) => f.replace(/\.xlsx$/i, '');
 
-export function ExportModal({ draft, settings, onSettings, onOpenSettings, onClose }: Props) {
+export function ExportModal({ draft, settings, onSettings, onSkip, onOpenSettings, onClose }: Props) {
   const [excelMsg, setExcelMsg] = useState<string[]>([]);
+  const year = effectiveYear(settings);
+  const weeks = weekCount(draft, year);
+  const end = titleEnd(draft, year);
   const rows = useMemo(() => buildW2WRows(draft, settings), [draft, settings]);
   const missing = useMemo(() => missingW2WNames(draft, settings), [draft, settings]);
   const badPositions = useMemo(() => unknownPositions(rows, settings), [rows, settings]);
@@ -72,6 +79,23 @@ export function ExportModal({ draft, settings, onSettings, onOpenSettings, onClo
 
         <section className="export-sec">
           <h3>2. WhenToWork import (CSV)</h3>
+          {weeks > 1 && draft.start && end && (
+            <div className="alert info">
+              This draft covers <strong>{weeks} weeks</strong> ({formatDate(dateForDay(draft.start, draft.start.dayIndex, year), 'ddd M/D')} to{' '}
+              {formatDate(end, 'ddd M/D')}), so every pick repeats each week. A sport like "Cornhole (Only 12/4)" only gets the date it names.
+              <div className="skip-row">
+                <label htmlFor="skip-dates">No games on (skipped):</label>{' '}
+                <input
+                  id="skip-dates"
+                  type="text"
+                  value={draft.skip ?? ''}
+                  placeholder="e.g. 11/23 - 11/29, 12/1"
+                  onChange={(e) => onSkip(e.target.value)}
+                  style={{ width: '22em' }}
+                />
+              </div>
+            </div>
+          )}
           <p>
             {rows.length} rows: {sups} supervisor, {named} official, {open} open official shift{open === 1 ? '' : 's'}.{' '}
             <label>

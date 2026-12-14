@@ -78,7 +78,7 @@ export function CoverageModal({ draft, settings, loaded, onLoaded, onOpenSetting
             <section className="export-sec">
               <p>
                 <strong>{loaded!.fileName}</strong>: {result.games.length} game{result.games.length === 1 ? '' : 's'} this week.
-                {result.outsideWeek > 0 && ` ${result.outsideWeek} outside this draft's week (ignored).`}
+                {result.outsideWeek > 0 && ` ${result.outsideWeek} outside this draft's dates (ignored).`}
                 {schedule.cancelled > 0 && ` ${schedule.cancelled} cancelled/postponed (ignored).`}
                 {schedule.unreadable.length > 0 && ` Couldn't read rows ${schedule.unreadable.slice(0, 10).join(', ')}${schedule.unreadable.length > 10 ? '…' : ''}.`}
               </p>
@@ -113,11 +113,11 @@ export function CoverageModal({ draft, settings, loaded, onLoaded, onOpenSetting
             {draft.officials.length === 0 && result.noOfficials.length > 0 ? (
               <div className="alert">
                 {result.noOfficials.length} game{result.noOfficials.length === 1 ? ' needs' : 's need'} refs, and there are no official slots yet.
-                Make them on the Officials tab (Create official slots), then come back to check.
+                Make them on the Officials tab (Build from Fusion Play games), then come back to check.
               </div>
             ) : <GameList
               title="Games that need refs but have no official slot"
-              note="Make the slots on the Officials tab (Create / Re-sync official slots)."
+              note="Make the slots on the Officials tab (Build from Fusion Play games)."
               games={result.noOfficials.map((x) => x.game)}
               extra={result.noOfficials.map((x) => `${x.refs} ref${x.refs === 1 ? '' : 's'}`)}
             />}

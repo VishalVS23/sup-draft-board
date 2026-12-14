@@ -37,9 +37,9 @@ export const normSport = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCas
 
 /** The registry row for a sport label (rule 2 above), or null. */
 export function matchSportText(text: string, settings: Settings): SportRule | null {
-  const t = normSport(text);
-  if (!t) return null;
-  return settings.sports.find((r) => [r.label, ...r.aliases].some((n) => normSport(n) === t)) ?? null;
+  const find = (t: string) => (t ? settings.sports.find((r) => [r.label, ...r.aliases].some((n) => normSport(n) === t)) : undefined);
+  // "Cornhole (Only 12/4)" also matches the "Cornhole" row: a note in brackets is ignored if needed.
+  return find(normSport(text)) ?? find(normSport(text.replace(/\([^)]*\)/g, ''))) ?? null;
 }
 
 /** The registry row for a shift or official slot (rules 1 and 2 above), or null. */
@@ -126,6 +126,8 @@ export function resyncSlots(draft: Draft, settings: Settings): { officials: Offi
       if (sup.sportId) o.sportId = sup.sportId;
       else delete o.sportId;
     }
+    // Slots built from Fusion Play games keep their count (games at once × officials per game).
+    if (o.fromGames) { officials.push(o); continue; }
     const need = refsFor(o, settings);
     while (o.names.length < need) { o.names.push(''); addedBoxes++; }
     // Remove empty boxes, last one first, until the count is right.
@@ -139,8 +141,11 @@ export function resyncSlots(draft: Draft, settings: Settings): { officials: Offi
   }
 
   // New slots for sup shifts that need officials and don't have a slot yet.
+  // Not when the slots were built from Fusion Play games: a shift with no slot there had no games.
   const linked = new Set(draft.officials.map((o) => o.linkedShiftId).filter(Boolean));
-  for (const d of draft.days)
+  const fromGames = draft.officials.some((o) => o.fromGames);
+  if (fromGames) report.push('Slots built from Fusion Play games keep their box counts. Build them again to update them.');
+  for (const d of fromGames ? [] : draft.days)
     for (const s of d.shifts) {
       if (linked.has(s.id) || refsFor(s, settings) === 0) continue;
       officials.push({ ...slotFromShift(s, d.dayIndex, refsFor(s, settings), settings.assumePM), id: newId() });

@@ -59,6 +59,16 @@ export interface OfficialSlot {
   linkedShiftId: string | null;
   /** Sport registry entry picked in the ✎ editor (SportRule.id). Unset = match the sport label automatically. */
   sportId?: string;
+  /**
+   * Only on this date (slots built from Fusion Play games, where each week's game count differs).
+   * Unset = every week of the draft, like the sup shifts.
+   */
+  date?: { month: number; day: number };
+  /**
+   * Built from Fusion Play games: its box count is games at once × officials per game, so
+   * "Re-sync official slots" leaves the count alone.
+   */
+  fromGames?: boolean;
 }
 
 export interface Day {
@@ -92,6 +102,12 @@ export interface Draft {
   /** 1 (default) or 2 supervisors per shift. */
   supsPerShift: 1 | 2;
   officials: OfficialSlot[];
+  /**
+   * Dates with no games, e.g. "No Games Monday, 11/23 - Sunday, 11/29" (read from a note on the sheet,
+   * editable in the Export window). In a draft that covers several weeks, picks don't repeat on these
+   * dates. Any "M/D" or "M/D - M/D" in the text counts. Missing in drafts saved by older versions.
+   */
+  skip?: string;
 }
 
 export type W2WField =
@@ -126,8 +142,13 @@ export interface SportRule {
   /** Exact WhenToWork position names. Blank = use the default position. */
   supPosition: string;
   officialPosition: string;
-  /** Officials needed per game slot (0 = no official slots for this sport). */
+  /** Officials needed per game being played at once (0 = no official slots for this sport). */
   refs: number;
+  /**
+   * When refs start, for slots built from Fusion Play games: this many minutes before the block's first game,
+   * but never before the sup shift (BB: 15 → 5:45 for a 6:00 game). Unset/null = same time as the sups (IWP).
+   */
+  refLead?: number | null;
 }
 
 export interface Settings {
@@ -154,6 +175,11 @@ export interface Settings {
   officialsRoster: string[];
   /** The sport registry: one row per sport/format (Indoor vs Outdoor Soccer are separate rows). */
   sports: SportRule[];
+  /**
+   * Ids of the built-in sport rows (config.json) this browser has already been given. A built-in row added
+   * in a later version is added to your list once; deleting it afterwards keeps it deleted.
+   */
+  sportsSeen?: string[];
   /** Fallback WhenToWork positions for shifts whose sport isn't in the registry. */
   positions: { sup: string; official: string };
   /** Position names seen in a WhenToWork export (used to check spelling). */

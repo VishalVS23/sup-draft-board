@@ -41,13 +41,22 @@ The README has user docs and a code map.
 - Sup shift numbers are always computed 1..N across the week (`shiftNumbers`), never stored.
 - Days with added/deleted shifts get their Excel block rewritten. Otherwise cells are edited in place. Changes = yellow FFFF00.
 
+- Multi-week drafts (`src/lib/weeks.ts`): a title like "Sunday 11/15- Tuesday 12/8" repeats every pick weekly to
+  the last date. `Draft.skip` holds no-games dates (read from a "No Games ..." sheet note, editable in Export).
+  "(Only 12/4)" in a sport limits it to those dates. Used by the W2W CSV, "who works when" and coverage.
+
 ## Open items / unverified assumptions
-- The parser was built from the user's description, not a real director file. Verify against a real file when available.
+- Checked 2026-12-14 against real files (kept outside the repo, never commit them: they have real names):
+  director sheets Draft 7/8 parse correctly, the real WhenToWork export reads (Employee Name / Position Name), and
+  Fusion Play's "Game Reports" CSV reads (date+time in one cell, Team One/Two, no facility, no end time).
 - Open (unassigned) official shifts export with a blank employee. Unconfirmed that WhenToWork accepts this
-  (configurable: Settings → Officials & positions → open employee value).
-- The WhenToWork schedule-CSV reader finds columns whose headers contain "employee" / "position". Real export headers are unverified.
-- Sport registry rows/refs come from the user (3v3 0, BVB 0, IN SOC 2, FFB=7on7 3). Outdoor soccer and 4on4 FFB
-  rows are not added yet (refs unknown). W2W position list is hard-coded in `W2W_POSITIONS` (sports.ts).
-- Coverage check (`src/lib/coverage.ts`): built without a real Fusion Play export. Columns are found by header words
-  (`COLUMN_WORDS`). `sample/Sample Fusion Play schedule - week of 9-6.csv` is made up. Verify with a real export.
+  (configurable: Settings → Officials & positions → open employee value). The W2W *import* format is also unconfirmed.
+- Sport registry `refs` = officials PER GAME. Main flow: Officials tab → "Build from Fusion Play games"
+  (`slotsFromGames` in coverage.ts): per sup-shift block (same day/sport/time) and date, boxes = most games
+  starting at once × refs. Those slots have `date` + `fromGames` (re-sync leaves them alone). Matched the real
+  W2W official shifts for the week of 11/15 night by night. Fallback "Create slots without Fusion Play" = one
+  slot per sup shift with `refs` boxes. Values (2026 history + user): BB 3, 7on7 FFB 3, OSOC 2, Softball 2,
+  IN SOC 2, VB 2, 4on4 FFB 2, IWP 1, DB 0, self-officiated 0. Ref start = first game − `refLead` (15) but not
+  before the sup start; `refLead` unset = with the sups (IWP). Matched real start times all week. New built-in rows reach existing browsers once (`sportsSeen` in storage.ts).
+  W2W position list is hard-coded in `W2W_POSITIONS` (sports.ts).
 - The Settings "unexpected scroll" fix (label→div, internally scrolling modal) was not checked in a browser.

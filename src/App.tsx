@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Draft, Person, Settings } from './types';
 import { reducer } from './lib/reducer';
-import { parseWorkbookBuffer } from './lib/parseWorkbook';
+import { newId, parseWorkbookBuffer } from './lib/parseWorkbook';
+import { readSchedule, readScheduleFile, slotsFromGames } from './lib/coverage';
 import {
   assignments, findWarnings, officialNumbers, officialPeople,
   personStats, shiftNumbers, showsSecondBox, slotFromShift, sortedOfficials, upNext,
@@ -206,6 +207,31 @@ export default function App() {
     return res.report;
   };
 
+  /**
+   * "Build from Fusion Play games": replace the official slots with ones sized from the games (one undo step).
+   * `file` = a newly chosen file (it also becomes the Coverage window's file); none = use the loaded one.
+   */
+  const buildSlotsFromGames = async (file?: File): Promise<string[]> => {
+    if (!draft) return [];
+    try {
+      const loaded = file ? { fileName: file.name, rows: await readScheduleFile(file) } : schedule;
+      if (!loaded) return ['Choose the Fusion Play file first.'];
+      if (file) setSchedule(loaded);
+      const year = effectiveYear(settings);
+      const { slots: made, report } = slotsFromGames(readSchedule(loaded.rows, year, settings.assumePM), draft, settings, year);
+      const named = draft.officials.reduce((n, o) => n + o.names.filter((x) => x.trim()).length, 0);
+      const ask = draft.officials.length
+        ? `Replace the ${draft.officials.length} official slot${draft.officials.length === 1 ? '' : 's'} on the Officials tab` +
+          `${named ? ` (${named} name${named === 1 ? '' : 's'} typed in them will be removed)` : ''}? Ctrl+Z undoes it.`
+        : '';
+      if (ask && !confirm(ask)) return ['Nothing changed.'];
+      dispatch({ type: 'setOfficials', officials: made.map((s) => ({ ...s, id: newId() })) });
+      return [`From ${loaded.fileName}: ${report[0]}`, ...report.slice(1)];
+    } catch (e) {
+      return [`Couldn't build slots: ${(e as Error).message}`];
+    }
+  };
+
   if (!draft || pending) {
     return (
       <>
@@ -297,6 +323,8 @@ export default function App() {
               suggest={offSuggest} detail={detail} normalize={normalizeWith([...officialsRoster, ...draft.roster])}
               newSlot={(di) => ({ dayIndex: di, sport: '', facility: '', start: '', end: '', names: Array(settings.officials.defaultCount).fill(''), linkedShiftId: null })}
               onSync={syncSlots}
+              scheduleName={schedule?.fileName ?? null}
+              onBuildFromGames={buildSlotsFromGames}
             />
           )}
         </div>
@@ -333,7 +361,14 @@ export default function App() {
           onOpenSettings={() => setModal('settings')} onClose={() => setModal(null)} />
       )}
       {modal === 'export' && (
-        <ExportModal draft={draft} settings={settings} onSettings={setSettings} onOpenSettings={() => setModal('settings')} onClose={() => setModal(null)} />
+        <ExportModal
+          draft={draft}
+          settings={settings}
+          onSettings={setSettings}
+          onSkip={(value) => dispatch({ type: 'setSkip', value })}
+          onOpenSettings={() => setModal('settings')}
+          onClose={() => setModal(null)}
+        />
       )}
     </NavContext.Provider>
   );

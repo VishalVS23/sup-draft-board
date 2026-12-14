@@ -88,7 +88,19 @@ the title, and the picking order. Check that every shift is there, fix the year 
 - **☾ / ☀** switches dark and light mode. Settings → General → Theme can also follow your computer's setting.
 
 ### 3. Officials tab
-- **Create / Re-sync official slots** makes a game slot for every sup shift whose sport needs officials
+- **Build from Fusion Play games…** (recommended): choose the week's Fusion Play export (or reuse the one loaded
+  in the Coverage window). Sup shifts of the same sport, day and time form one block (e.g. both BB 5:30 - 8:00
+  shifts). For each block and each date, it makes one slot with
+  **(most games starting at the same time) × (refs per game)** empty boxes. Two basketball games at 6:00 × 3 refs = 6.
+  Each slot is for that one date only (shown on the card), so weeks with fewer games get fewer refs, and a
+  night with no games gets none. Games no sup shift covers are listed so you can add a slot by hand.
+  It replaces the existing official slots (it asks first). One Ctrl+Z undoes it. Refs start 15 minutes before
+  their first game but never before the sups (BB 5:30 sup shift, first game 6:00 → refs 5:45). Water Polo refs
+  start with the sups. Set this per sport in the **Refs start** column (blank = with the sups).
+  Checked against a real week: it matched the official shifts WhenToWork actually had, night by night.
+- **Refs per game** is set per sport in Settings → Sports & positions (BB 3, 7on7 FFB 3, OSOC 2, IN SOC 2,
+  Softball 2, VB 2, 4on4 FFB 2, IWP 1, self-officiated sports 0).
+- **Create slots without Fusion Play / Re-sync official slots** makes a game slot for every sup shift whose sport needs officials
   (copying its day, sport, facility and times) and gives each slot one box per official, with the count coming from
   Settings → Sports & positions (e.g. IN SOC = 2, 3v3 = 0). Run it again whenever you change the counts or a
   shift's sport: it adds or removes **empty** boxes, never removes a box with a name in it (it tells you
@@ -114,11 +126,14 @@ The shift that was just picked flashes green.
 ### Coverage check (Fusion Play)
 Click **Coverage** in the top bar and load the week's game schedule exported from Fusion Play (`.csv` or `.xlsx`).
 It only reads the file. Nothing in the draft changes, and the lists update live as you edit the draft.
-- **Columns are found by their header names**: a date (`Date`), a start time (`Start`, or one `Time` column that
-  may hold a range like `6:30 PM - 7:30 PM`), an end time (`End`, optional), the sport (`Sport`, `League`,
-  `Activity` or `Program`), the facility (`Facility`, `Location`, `Court`, `Field`...), and optionally `Status`
-  and the teams (`Home`/`Away`). The window shows which column it used for what. Games whose status says
-  cancelled, postponed or rain are skipped, and so are games outside the draft's week.
+- **Columns are found by their header names** (whole words, so `Team One Sportsmanship` is not a sport column):
+  a date (`Date`), a start time (`Start`, or one `Time` column that may hold a range like `6:30 PM - 7:30 PM`, or
+  the time inside the date like Fusion Play's `Monday, November 16, 2026 at 7:00 PM`), an end time (`End`,
+  optional), the sport (`Sport`, `League`, `Activity` or `Program`), the facility (`Facility`, `Location`,
+  `Court`, `Field`..., optional), and optionally `Status` and the teams (`Home`/`Away` or `Team One`/`Team Two`).
+  Tested with Fusion Play's **Game Reports** export (which has no facility or end time). The window shows which
+  column it used for what. Games whose status says cancelled, postponed or rain are skipped, and so are games
+  outside the draft's dates (every week of a multi-week draft, minus no-games dates).
 - **A game counts as covered** when a sup shift on the same day, of the same sport, is running at the game's
   start time. Sport names are matched through Settings → Sports & positions: a row matches when its label or an
   alias appears in the Fusion Play name as whole words (`Indoor Soccer - CoRec` matches alias `Indoor Soccer`).
@@ -147,7 +162,12 @@ Click **Export**:
 - **WhenToWork CSV**: a full preview table shows every row first. Rows whose position isn't an exact WhenToWork
   name are highlighted (checked against your loaded WhenToWork file, or a built-in list of the real positions), and
   any sport with no row in Settings → Sports & positions is listed. One row per person per shift. A 2-person shift gives 2 rows, and each open official box
-  gives 1 row. Default columns, all values in double quotes:
+  gives 1 row.
+  **Drafts that cover several weeks** (title like `Sunday 11/15 - Tuesday 12/8`): every pick repeats each week
+  until the title's last date, so a shift gets one row per date. A sheet note like `*No Games Monday, 11/23 - Sunday, 11/29`
+  is read automatically, and those dates are skipped. Edit the **No games on** box in the Export window to
+  change them (any `M/D` or `M/D - M/D`, separated by commas). A sport like `Cornhole (Only 12/4)` only gets the
+  date(s) it names. "Who works when" lists every date too. Default columns, all values in double quotes:
   `"employee name","date","start time","end time","position name","shift description"`.
   Before downloading it lists any drafted name with no WhenToWork match (and any position name WhenToWork
   doesn't know, if you loaded a WhenToWork file).
@@ -217,6 +237,7 @@ are left out of the Excel file (with a warning). They are still in the WhenToWor
 | `src/lib/w2wImport.ts` | Reading a WhenToWork CSV to auto-fill names/positions |
 | `src/lib/coverage.ts` | Coverage check: reads a Fusion Play schedule and compares games with the draft |
 | `src/lib/summary.ts` | "Who works when" text |
+| `src/lib/weeks.ts` | Which dates each shift happens on (multi-week drafts, no-games dates, "(Only 12/4)") |
 | `src/lib/storage.ts` | Autosave + downloads |
 | `src/lib/draftFile.ts` | Saved draft files (draft + original .xlsx + settings in one .json) |
 | `src/components/PresenterView.tsx` | The presenter window (`?present`); follows the autosave via `watchSaved` |

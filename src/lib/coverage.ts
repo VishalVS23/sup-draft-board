@@ -7,10 +7,11 @@
 // their header names (see COLUMN_WORDS) and accepts CSV or .xlsx. The window shows which column it used
 // for what, so a wrong guess is easy to spot.
 import ExcelJS from 'exceljs';
-import type { Draft, Settings, Shift, SportRule } from '../types';
+import type { Draft, OfficialSlot, Settings, Shift, SportRule } from '../types';
 import { slotRange } from './draft';
 import { findSport, normSport, refsFor } from './sports';
-import { dateForDay, DAY_NAMES, formatTime, parseTimeRange } from './time';
+import { DAY_NAMES, formatTime, parseTimeRange } from './time';
+import { datesForDay, draftDateKeys, slotDates } from './weeks';
 import { parseCSV } from './w2wImport';
 
 // ---------------------------------------------------------------------------------------------
@@ -69,22 +70,34 @@ const COLUMN_WORDS: Record<ColKey, string[]> = {
   sport: ['sport', 'league', 'activity', 'program'],
   facility: ['facility', 'location', 'venue', 'court', 'field', 'site'],
   status: ['status'],
-  home: ['home', 'team 1', 'team a'],
-  away: ['away', 'visitor', 'team 2', 'team b'],
+  // Fusion Play's game report calls them "Team One" / "Team Two".
+  home: ['home', 'team one', 'team 1', 'team a'],
+  away: ['away', 'visitor', 'team two', 'team 2', 'team b'],
 };
 
 export type Columns = Partial<Record<ColKey, number>>;
 
-/** Find each column in a header row. A column is only used once (e.g. "Start Time" isn't also "time"). */
+/** Does the header contain the word(s) as whole words? ("sport" is not in "Team One Sportsmanship".) */
+const hasHeaderWord = (h: string, word: string) =>
+  new RegExp(`(^|[^a-z0-9])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(h);
+
+/**
+ * Find each column in a header row. A column is only used once (e.g. "Start Time" isn't also "time").
+ * Whole words first; only if no header has any of a column's words as a whole word, a header that merely
+ * contains one (e.g. "StartTime") is used.
+ */
 export function findColumns(header: string[]): Columns {
-  const head = header.map((h) => h.trim().toLowerCase());
+  const head = header.map((h) => h.replace(/^﻿/, '').trim().toLowerCase());
   const used = new Set<number>();
   const cols: Columns = {};
   // Order matters: "start"/"end" before "time", so "Start Time" counts as start.
   for (const key of ['date', 'start', 'end', 'time', 'sport', 'facility', 'status', 'home', 'away'] as ColKey[]) {
-    for (const word of COLUMN_WORDS[key]) {
-      const i = head.findIndex((h, idx) => !used.has(idx) && h.includes(word));
-      if (i >= 0) { cols[key] = i; used.add(i); break; }
+    for (const match of [hasHeaderWord, (h: string, w: string) => h.includes(w)]) {
+      for (const word of COLUMN_WORDS[key]) {
+        const i = head.findIndex((h, idx) => !used.has(idx) && match(h, word));
+        if (i >= 0) { cols[key] = i; used.add(i); break; }
+      }
+      if (cols[key] !== undefined) break;
     }
   }
   return cols;
@@ -118,6 +131,8 @@ export interface Schedule {
  * A date like "9/6/2026", "9/6/26", "9/6" (uses `year`), "2026-09-06", or "Sunday, September 6, 2026".
  * Returns null if it can't be understood.
  */
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
 export function parseGameDate(text: string, year: number): Date | null {
   const t = text.trim();
   const iso = t.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
@@ -128,7 +143,13 @@ export function parseGameDate(text: string, year: number): Date | null {
     if (y < 100) y += 2000;
     return new Date(y, Number(us[1]) - 1, Number(us[2]));
   }
-  // Written-out dates: let the browser try ("September 6, 2026"). Strip the time so it doesn't confuse it.
+  // Month names: "Monday, November 16, 2026 at 7:00 PM" (Fusion Play), "Sep 6 2026", "November 16".
+  const named = t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b(?:,?\s+(\d{4}))?/i);
+  if (named) {
+    const month = MONTHS.indexOf(named[1].toLowerCase());
+    return new Date(named[3] ? Number(named[3]) : year, month, Number(named[2]));
+  }
+  // Anything else: let the browser try. Strip the time so it doesn't confuse it.
   const parsed = new Date(t.replace(/\d{1,2}:\d{2}.*$/, '').trim());
   return isNaN(parsed.getTime()) ? null : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
 }
@@ -140,8 +161,10 @@ export function parseGameDate(text: string, year: number): Date | null {
 export function parseClock(text: string, assumePM: boolean): number | null {
   // Drop a date in front ("9/6/2026 6:30 PM", "2026-09-06 18:30") so its numbers aren't read as a time.
   const t = text.toLowerCase().replace(/\d{1,4}[/-]\d{1,2}([/-]\d{1,4})?/g, ' ').replace(/\./g, '');
-  const m = t.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?\b/);
-  if (!m || (!m[2] && !m[3])) return null; // a lone number isn't a time
+  // The first number with minutes or am/pm. A lone number isn't a time, so in
+  // "Monday, November 16, 2026 at 7:00 PM" the 16 and 2026 are passed over.
+  const m = [...t.matchAll(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?\b/g)].find((x) => x[2] || x[3]);
+  if (!m) return null;
   const h = Number(m[1]), min = Number(m[2] ?? 0);
   if (h > 23 || min > 59) return null;
   if (m[3]) return ((h % 12) + (m[3].startsWith('p') ? 12 : 0)) * 60 + min;
@@ -155,16 +178,22 @@ const CANCELLED_RE = /cancel|postpon|rain|weather/i;
 /** Turn the file's rows into games. Throws a readable error if the needed columns aren't there. */
 export function readSchedule(rows: string[][], year: number, assumePM: boolean): Schedule {
   // The header row is the first row (of the first 15) that has a sport column and some kind of time.
+  // A date column counts as a time column too: Fusion Play's "Game Date" holds both
+  // ("Monday, November 16, 2026 at 7:00 PM"). Rows whose date has no time end up unreadable.
   let headerIdx = -1;
   let cols: Columns = {};
   for (let i = 0; i < Math.min(rows.length, 15); i++) {
     const c = findColumns(rows[i]);
-    if (c.sport !== undefined && (c.start !== undefined || c.time !== undefined)) { headerIdx = i; cols = c; break; }
+    if (c.sport !== undefined && (c.start !== undefined || c.time !== undefined || c.date !== undefined)) {
+      headerIdx = i;
+      cols = c;
+      break;
+    }
   }
   if (headerIdx < 0) {
     const first = rows[0]?.filter(Boolean).join(', ') || '(empty)';
     throw new Error(
-      `Couldn't find the header row. It needs a sport/league column and a start/time column.\nFirst row of the file: ${first}`,
+      `Couldn't find the header row. It needs a sport/league column and a date or start/time column.\nFirst row of the file: ${first}`,
     );
   }
 
@@ -196,6 +225,8 @@ export function readSchedule(rows: string[][], year: number, assumePM: boolean):
       if (range) ({ start, end } = range);
       else start = parseClock(timeText, assumePM);
     }
+    // No time column: the time may be inside the date ("Monday, November 16, 2026 at 7:00 PM").
+    if (start === null) start = parseClock(cell(r, 'date'), assumePM);
     if (start !== null && end !== null && end <= start) end += 24 * 60; // ends after midnight
 
     if (!date || start === null || !cell(r, 'sport')) return void out.unreadable.push(rowNum);
@@ -278,16 +309,35 @@ export interface CoverageResult {
 
 /** Compare a schedule with the draft. `year` is the draft's year (settings → effectiveYear). */
 export function checkCoverage(schedule: Schedule, draft: Draft, settings: Settings, year: number): CoverageResult {
-  // Only games inside the draft's week. With no dates in the title, use every game by weekday.
-  const weekDates = draft.start ? draft.days.map((d) => dateForDay(draft.start!, d.dayIndex, year).toDateString()) : null;
-  const games = schedule.games.filter((g) => !weekDates || weekDates.includes(g.date.toDateString()));
+  // The dates each shift/slot happens on. A draft can cover several weeks (see weeks.ts).
+  // With no dates in the title, `dates` is null and games match by weekday alone.
+  const datesOf = (dayIndex: number, sport: string) =>
+    draft.start ? new Set(datesForDay(draft, dayIndex, sport, year).map((d) => d.toDateString())) : null;
+  const onDate = (g: Game, item: { dayIndex: number; dates: Set<string> | null }) =>
+    item.dayIndex === g.dayIndex && (!item.dates || item.dates.has(g.date.toDateString()));
 
-  // Every sup shift with its number and parsed time.
-  const shifts: (ShiftRef & { dayIndex: number; range: { start: number; end: number } | null })[] = [];
+  // Every sup shift with its number, parsed time and dates.
+  const shifts: (ShiftRef & { dayIndex: number; dates: Set<string> | null; range: { start: number; end: number } | null })[] = [];
   let n = 1;
   for (const d of draft.days)
     for (const s of d.shifts)
-      shifts.push({ number: n++, day: d.name, shift: s, dayIndex: d.dayIndex, range: parseTimeRange(s.time, settings.assumePM) });
+      shifts.push({
+        number: n++, day: d.name, shift: s, dayIndex: d.dayIndex,
+        dates: datesOf(d.dayIndex, s.sport), range: parseTimeRange(s.time, settings.assumePM),
+      });
+  const slots = draft.officials.map((o) => ({
+    o, dayIndex: o.dayIndex, range: slotRange(o, settings),
+    dates: draft.start ? new Set(slotDates(draft, o, year).map((d) => d.toDateString())) : null,
+  }));
+
+  // Only games on the draft's dates (every week it covers, minus skipped dates). With no dates in the
+  // title, use every game by weekday.
+  let draftDates: Set<string> | null = null;
+  if (draft.start) {
+    draftDates = draftDateKeys(draft, year); // every day in the title's range, minus no-games dates
+    for (const s of shifts) for (const date of s.dates!) draftDates.add(date); // "(Only 12/4)" dates
+  }
+  const games = schedule.games.filter((g) => !draftDates || draftDates.has(g.date.toDateString()));
 
   const res: CoverageResult = {
     games, outsideWeek: schedule.games.length - games.length,
@@ -297,7 +347,7 @@ export function checkCoverage(schedule: Schedule, draft: Draft, settings: Settin
 
   for (const g of games) {
     // Sup coverage: same day + same sport + the game starts during the shift.
-    const matches = shifts.filter((s) => s.dayIndex === g.dayIndex && s.range && startsIn(g, s.range) && sameSport(g, s.shift, settings));
+    const matches = shifts.filter((s) => onDate(g, s) && s.range && startsIn(g, s.range) && sameSport(g, s.shift, settings));
     const best = pickBest(g, matches.map((m) => ({ ...m, facility: m.shift.facility })));
     if (!best) res.noSup.push(g);
     else if (g.end !== null && best.range && g.end > best.range.end)
@@ -307,10 +357,7 @@ export function checkCoverage(schedule: Schedule, draft: Draft, settings: Settin
     const rule = sportRuleForGame(g.sport, settings);
     const refs = rule ? Math.max(0, Math.floor(rule.refs || 0)) : best ? refsFor(best.shift, settings) : settings.officials.defaultCount;
     if (refs > 0) {
-      const hasSlot = draft.officials.some((o) => {
-        const r = slotRange(o, settings);
-        return o.dayIndex === g.dayIndex && r && startsIn(g, r) && sameSport(g, o, settings);
-      });
+      const hasSlot = slots.some((s) => onDate(g, s) && s.range && startsIn(g, s.range) && sameSport(g, s.o, settings));
       if (!hasSlot) res.noOfficials.push({ game: g, refs });
     }
 
@@ -320,10 +367,92 @@ export function checkCoverage(schedule: Schedule, draft: Draft, settings: Settin
   // Shifts that no game landed in. (Only meaningful if the file had games for this week.)
   if (games.length)
     res.emptyShifts = shifts
-      .filter((s) => !games.some((g) => g.dayIndex === s.dayIndex && s.range && startsIn(g, s.range) && sameSport(g, s.shift, settings)))
+      .filter((s) => !games.some((g) => onDate(g, s) && s.range && startsIn(g, s.range) && sameSport(g, s.shift, settings)))
       .map(({ number, day, shift }) => ({ number, day, shift }));
   res.unknownSports = [...unknown].sort();
   return res;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 4. Building official (ref) slots from the games
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Make the week's official slots from the Fusion Play games, so WhenToWork gets one open shift for
+ * every official actually needed (you then assign them in WhenToWork).
+ *
+ * Sup shifts of the same sport, day and time form one "block" (e.g. the two BB 5:30 - 8:00 shifts).
+ * For each block and each date it happens on:
+ *   officials = (most games starting at the same time in that block) × (officials per game for the sport)
+ * e.g. BB 5:30 - 8:00 with two games at 6:00 → 2 × 3 = 6 boxes. Matches how 2026 was staffed.
+ * The slot has the block's time and that one date. A block with no games that date gets no slot.
+ * Games no sup shift covers get no slot either; they're listed in the report.
+ */
+export function slotsFromGames(
+  schedule: Schedule, draft: Draft, settings: Settings, year: number,
+): { slots: Omit<OfficialSlot, 'id'>[]; report: string[] } {
+  const slots: Omit<OfficialSlot, 'id'>[] = [];
+  const report: string[] = [];
+
+  // Group sup shifts into blocks: same day, same sport, same time.
+  const blocks = new Map<string, { dayIndex: number; shifts: Shift[]; range: { start: number; end: number } }>();
+  for (const d of draft.days)
+    for (const s of d.shifts) {
+      const range = parseTimeRange(s.time, settings.assumePM);
+      if (!range) continue;
+      const sportKey = findSport(s, settings)?.id ?? normSport(s.sport);
+      const key = `${d.dayIndex}|${sportKey}|${range.start}-${range.end}`;
+      if (!blocks.has(key)) blocks.set(key, { dayIndex: d.dayIndex, shifts: [], range });
+      blocks.get(key)!.shifts.push(s);
+    }
+
+  const used = new Set<Game>(); // games that landed in a block
+  for (const b of blocks.values()) {
+    const first = b.shifts[0];
+    const perGame = refsFor(first, settings);
+    const dates = draft.start ? datesForDay(draft, b.dayIndex, first.sport, year) : [];
+    for (const date of dates) {
+      const games = schedule.games.filter(
+        (g) => g.date.toDateString() === date.toDateString() && startsIn(g, b.range) && sameSport(g, first, settings),
+      );
+      games.forEach((g) => used.add(g));
+      if (!games.length || perGame === 0) continue;
+      // Games at once: the most games that start at the same time.
+      const byStart = new Map<number, number>();
+      for (const g of games) byStart.set(g.start, (byStart.get(g.start) ?? 0) + 1);
+      const atOnce = Math.max(...byStart.values());
+      // Refs start `refLead` minutes before the first game, never before the sups (null = with the sups).
+      const lead = findSport(first, settings)?.refLead;
+      const firstGame = Math.min(...games.map((g) => g.start));
+      const start = lead === null || lead === undefined ? b.range.start : Math.max(b.range.start, firstGame - lead);
+      slots.push({
+        dayIndex: b.dayIndex,
+        date: { month: date.getMonth() + 1, day: date.getDate() },
+        sport: first.sport,
+        facility: first.facility,
+        start: formatTime(start, 'h:mm A'),
+        end: formatTime(b.range.end, 'h:mm A'),
+        names: Array(atOnce * perGame).fill(''),
+        linkedShiftId: first.id,
+        fromGames: true,
+        ...(first.sportId ? { sportId: first.sportId } : {}),
+      });
+    }
+  }
+
+  const boxes = slots.reduce((n, s) => n + s.names.length, 0);
+  report.push(`${slots.length} official slot${slots.length === 1 ? '' : 's'} made, ${boxes} official shift${boxes === 1 ? '' : 's'} in all.`);
+  // Games in the draft's dates that no sup shift covers: no slot was made for them.
+  const draftDays = draftDateKeys(draft, year);
+  const needsRefs = (g: Game) => (sportRuleForGame(g.sport, settings)?.refs ?? settings.officials.defaultCount) > 0;
+  const missed = schedule.games.filter((g) => !used.has(g) && draftDays.has(g.date.toDateString()) && needsRefs(g));
+  if (missed.length)
+    report.push(
+      `${missed.length} game${missed.length === 1 ? '' : 's'} had no matching sup shift, so no official slot was made for ` +
+        `${missed.length === 1 ? 'it' : 'them'}: ${missed.slice(0, 8).map((g) => `${gameWhen(g)} ${g.sport}`).join('; ')}` +
+        `${missed.length > 8 ? '…' : ''}. Add a slot by hand if they need refs.`,
+    );
+  return { slots, report };
 }
 
 /** "Sun 6:30 PM" style label for a game, used in the window. */

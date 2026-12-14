@@ -22,21 +22,41 @@ interface Props {
   newSlot: (dayIndex: number) => Omit<OfficialSlot, 'id'>;
   /** Sync slots with Settings → Sports; returns a report to show. */
   onSync: () => string[];
+  /** Name of the Fusion Play file already loaded (Coverage window), or null. */
+  scheduleName: string | null;
+  /** Build slots from Fusion Play games (a new file, or the loaded one); returns a report to show. */
+  onBuildFromGames: (file?: File) => Promise<string[]>;
 }
 
 export function OfficialsTab(props: Props) {
-  const { draft, slots, dispatch, onSync } = props;
+  const { draft, slots, dispatch, onSync, scheduleName, onBuildFromGames } = props;
   const [report, setReport] = useState<string[]>([]);
   const days = draft.days.length ? draft.days.map((d) => d.dayIndex) : [0, 1, 2, 3, 4, 5];
+  const build = async (file?: File) => setReport(await onBuildFromGames(file));
   return (
     <>
       <div className="officials-bar">
-        <button className="primary" onClick={() => setReport(onSync())}>
-          {slots.length ? 'Re-sync official slots' : 'Create official slots'}
+        <label className="button primary">
+          Build from Fusion Play games…
+          <input type="file" accept=".csv,.xlsx" hidden onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) build(f);
+          }} />
+        </label>
+        {scheduleName && <button onClick={() => build()}>Use loaded file ({scheduleName})</button>}
+        <span className="muted">
+          Recommended. Load the week's Fusion Play export. Each sup shift block gets one slot per date with
+          (games at once × officials per game) empty boxes. Empty boxes go to WhenToWork as open shifts for you to assign there.
+        </span>
+      </div>
+      <div className="officials-bar">
+        <button onClick={() => setReport(onSync())}>
+          {slots.length ? 'Re-sync official slots' : 'Create slots without Fusion Play'}
         </button>
         <span className="muted">
-          Makes a slot for every sup shift whose sport needs officials and sets each slot's box count from
-          Settings → Sports &amp; positions. Boxes with names are never removed. Run it again any time (Ctrl+Z undoes it).
+          Without a game file: one slot per sup shift that needs officials, with that sport's officials-per-game count.
+          Boxes with names are never removed. Run it again any time (Ctrl+Z undoes it).
         </span>
       </div>
       {report.length > 0 && (
@@ -87,6 +107,7 @@ function SlotCard({ slot, settings, labels, warnings, dispatch, suggest, detail,
           </div>
         ) : (
           <div className="info" onDoubleClick={() => setEditing(true)}>
+            {slot.date && <strong title="Only on this date (built from Fusion Play games)">{slot.date.month}/{slot.date.day}</strong>}
             <span>{slot.sport || '—'} <SportTag item={slot} settings={settings} /></span>
             <span className="muted">{slot.facility}</span>
             <span className={`time ${badTime ? 'bad' : ''}`}>{slot.start} - {slot.end}</span>
@@ -124,7 +145,8 @@ function SlotCard({ slot, settings, labels, warnings, dispatch, suggest, detail,
           </button>
         ) : (
           <button className="link" tabIndex={-1} onClick={() => dispatch({ type: 'addOfficialBox', id: slot.id })}>
-            + official ({filled}/{slot.names.length} filled{slot.names.length !== need ? `, sport needs ${need}` : ''})
+            + official ({filled}/{slot.names.length} filled
+            {slot.fromGames ? `, ${need} per game` : slot.names.length !== need ? `, sport needs ${need}` : ''})
           </button>
         )}
       </div>

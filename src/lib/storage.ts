@@ -1,5 +1,5 @@
 // Autosave: everything lives in this browser's localStorage. Nothing is sent anywhere.
-import type { Draft, Settings } from '../types';
+import type { Draft, Settings, SportRule } from '../types';
 import defaultConfig from '../config.json';
 import { matchSportText, newSportId } from './sports';
 
@@ -14,7 +14,7 @@ export const DEFAULT_SETTINGS = defaultConfig as unknown as Settings;
 /** Fill in any settings missing from an older save / a partial config.json, and upgrade old shapes. */
 export function withDefaults(s: Partial<Settings> | null | undefined): Settings {
   const d = structuredClone(DEFAULT_SETTINGS);
-  if (!s) return d;
+  if (!s) return { ...d, sportsSeen: d.sports.map((r) => r.id) };
   const out: Settings = {
     ...d,
     ...s,
@@ -38,7 +38,10 @@ const OLD_PLACEHOLDER_COUNTS: Record<string, number> = { Basketball: 6, 'Flag Fo
  * This turns old settings into the new shape. Your per-sport entries are kept: an entry whose name
  * matches a built-in row (label or alias) updates that row, any other entry becomes a new row.
  */
-function migrateSports(s: Partial<Settings>, d: Settings): Pick<Settings, 'sports' | 'positions'> {
+/** The built-in sport rows the first registry version shipped with. */
+const FIRST_BUILTIN_SPORTS = ['3v3', 'bvb', 'in-soc', 'ffb-7on7'];
+
+function migrateSports(s: Partial<Settings>, d: Settings): Pick<Settings, 'sports' | 'positions' | 'sportsSeen'> {
   // Old: positions = { sup: { default, bySport }, official: { default, bySport } }
   type OldRule = { default?: string; bySport?: Record<string, string> };
   const oldPos = s.positions as unknown as { sup?: OldRule | string; official?: OldRule | string } | undefined;
@@ -63,8 +66,16 @@ function migrateSports(s: Partial<Settings>, d: Settings): Pick<Settings, 'sport
       supPosition: String(r.supPosition ?? ''),
       officialPosition: String(r.officialPosition ?? ''),
       refs: Number(r.refs) || 0,
-    }));
-    return { sports, positions };
+      // Kept only when set (blank = refs start with the sups).
+      ...(r.refLead === null || r.refLead === undefined || String(r.refLead) === '' ? {} : { refLead: Number(r.refLead) || 0 }),
+    })) as SportRule[];
+    // Built-in rows added in a newer version (BB, IWP, DB...) are added once, unless you already have a
+    // row with that id or label. Settings saved before `sportsSeen` existed had seen the first 4 rows.
+    const seen = new Set(s.sportsSeen ?? FIRST_BUILTIN_SPORTS);
+    for (const row of d.sports)
+      if (!seen.has(row.id) && !sports.some((r) => r.id === row.id) && !matchSportText(row.label, { ...d, sports }))
+        sports.push(structuredClone(row));
+    return { sports, positions, sportsSeen: d.sports.map((r) => r.id) };
   }
 
   // Old shape (or none): start from the built-in rows and fold the old per-sport tables in.
@@ -83,7 +94,7 @@ function migrateSports(s: Partial<Settings>, d: Settings): Pick<Settings, 'sport
     if (offRule.bySport?.[key]?.trim()) row.officialPosition = offRule.bySport[key].trim();
     if (key in counts) row.refs = Number(counts[key]) || 0;
   }
-  return { sports, positions };
+  return { sports, positions, sportsSeen: d.sports.map((r) => r.id) };
 }
 
 export function loadSettings(): Settings {
