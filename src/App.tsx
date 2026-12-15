@@ -140,13 +140,25 @@ export default function App() {
   // One "open" for both kinds of file: a blank director .xlsx, or a saved draft (.json).
   const onFile = async (file: File) => {
     if (/\.json$/i.test(file.name)) return openDraftFile(file);
+    // A .csv here is almost always the Fusion Play game export, which has its own button.
+    if (/\.csv$/i.test(file.name)) {
+      alert(`"${file.name}" is a CSV, not a director's .xlsx sheet or a saved draft.\n\n` +
+        'If it\'s the Fusion Play game export, use New week → "Start from Fusion Play games…" and choose it there.');
+      return;
+    }
     try {
       const buffer = await file.arrayBuffer();
       const res = await parseWorkbookBuffer(buffer.slice(0), file.name);
       setSettings(carryOver(res.draft, res.notes, settings));
       setPending({ ...res, buffer });
     } catch (e) {
-      alert(`Couldn't read that file: ${(e as Error).message}`);
+      const msg = (e as Error).message;
+      // An .xlsx is a zip file inside. This error from the Excel library means the file isn't a real .xlsx.
+      if (/central directory|zip/i.test(msg)) {
+        alert(`Couldn't open "${file.name}": it isn't an Excel .xlsx file. Choose the director's .xlsx sheet or a saved draft (.json).`);
+      } else {
+        alert(`Couldn't read that file: ${msg}`);
+      }
     }
   };
   /**
