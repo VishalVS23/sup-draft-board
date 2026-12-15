@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS, download, withDefaults } from '../lib/storage';
 import { applyW2WExport, readW2WExport } from '../lib/w2wImport';
 import { duplicateSportNames, knownPositionList, newSportId } from '../lib/sports';
 import { groupLabel } from './inputs';
+import { DEFAULT_SUP_LEAD, DEFAULT_SUP_STAY } from '../lib/skeleton';
 
 interface Props {
   draft: Draft | null;
@@ -278,6 +279,37 @@ function Sports({ settings, set }: { settings: Settings; set: (p: Partial<Settin
             </tr>
           ))}
           <tr><td colSpan={6}><button className="link" onClick={addRow}>+ add sport</button></td></tr>
+        </tbody>
+      </table>
+
+      <h3>Building sup shifts from Fusion Play games</h3>
+      <p className="muted">
+        Used by <strong>Start from Fusion Play games</strong>. Each night, a sport's shift starts "arrive" minutes before the
+        first game and ends "stay" minutes after the last game starts. A night longer than "split" hours becomes two shifts
+        (the second sup comes 15 minutes before their first game). Blank = arrive {DEFAULT_SUP_LEAD}, stay {DEFAULT_SUP_STAY},
+        1 sup, never split.
+      </p>
+      <table className="kv sports">
+        <thead>
+          <tr><th>Sport</th><th>Building</th><th title="Sup shifts (rows) per time block">Sups at once</th><th>Arrive (min before 1st game)</th><th>Stay (min after last game starts)</th><th>Split if longer than (hours)</th></tr>
+        </thead>
+        <tbody>
+          {sports.map((r, i) => {
+            const num = (k: 'supCount' | 'supLead' | 'supStay' | 'splitOver', placeholder: string) => (
+              <input type="number" min={0} step={k === 'splitOver' ? 0.5 : 1} className="num-input" value={r[k] ?? ''} placeholder={placeholder}
+                onChange={(e) => setRow(i, { [k]: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} />
+            );
+            return (
+              <tr key={r.id}>
+                <td>{r.label || <span className="muted">(no label)</span>}</td>
+                <td><input value={r.facility ?? ''} placeholder="e.g. AFC" onChange={(e) => setRow(i, { facility: e.target.value })} /></td>
+                <td>{num('supCount', '1')}</td>
+                <td>{num('supLead', String(DEFAULT_SUP_LEAD))}</td>
+                <td>{num('supStay', String(DEFAULT_SUP_STAY))}</td>
+                <td>{num('splitOver', 'never')}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
 

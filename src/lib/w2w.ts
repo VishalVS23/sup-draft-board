@@ -4,7 +4,7 @@ import type { Draft, Settings, W2WColumn, W2WField } from '../types';
 import { assignments, fillTemplate, officialNumbers, shiftNumbers, slotRange, sortedOfficials } from './draft';
 import { knownPositionList, positionFor, sportCode } from './sports';
 import { DAY_NAMES, formatDate, formatTime, hoursOf, parseTimeRange, type TimeRange } from './time';
-import { datesForDay, slotDates } from './weeks';
+import { datesForDay, slotDates, titleEnd } from './weeks';
 import { fullNameFor } from './roster';
 
 export type W2WRow = Record<W2WField, string>;
@@ -13,8 +13,11 @@ export function effectiveYear(settings: Settings): number {
   return settings.year ?? new Date().getFullYear();
 }
 
-/** Build every import row: sup rows (in shift order), then official rows (by day/time). */
-export function buildW2WRows(draft: Draft, settings: Settings): W2WRow[] {
+/**
+ * Build every import row: sup rows (in shift order), then official rows (by day/time).
+ * `week` = only dates in that range (WhenToWork's upload only fills the week on screen, so one file per week).
+ */
+export function buildW2WRows(draft: Draft, settings: Settings, week?: { from: Date; to: Date }): W2WRow[] {
   const year = effectiveYear(settings);
   const list = assignments(draft, settings);
   const rows: W2WRow[] = [];
@@ -30,7 +33,8 @@ export function buildW2WRows(draft: Draft, settings: Settings): W2WRow[] {
   ) => {
     const sport = item.sport;
     const vals = { sport, sportCode: sportCode(item, settings), facility, number, day: DAY_NAMES[dayIndex] };
-    const dates = draft.start ? when.map((d) => formatDate(d, w2w.dateFormat)) : [''];
+    const inWeek = week ? when.filter((d) => d >= week.from && d <= week.to) : when;
+    const dates = draft.start ? inWeek.map((d) => formatDate(d, w2w.dateFormat)) : week ? [] : [''];
     return {
       vals,
       rows: dates.map((date) => ({
@@ -92,7 +96,6 @@ export function missingW2WNames(draft: Draft, settings: Settings): string[] {
   return [...missing];
 }
 
-/** Positions used in the export that WhenToWork doesn't know (only if a W2W export was loaded). */
 /** Is this exactly a known WhenToWork position? (Your loaded WhenToWork file's list, else the built-in list.) */
 export function positionChecker(settings: Settings): (position: string) => boolean {
   const known = new Set(knownPositionList(settings));
@@ -103,6 +106,42 @@ export function positionChecker(settings: Settings): (position: string) => boole
 export function unknownPositions(rows: W2WRow[], settings: Settings): string[] {
   const ok = positionChecker(settings);
   return [...new Set(rows.map((r) => r.position))].filter((p) => !ok(p));
+}
+
+const normName = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Employee names in the rows that aren't in the loaded WhenToWork employee list. WhenToWork imports those
+ * shifts as Unassigned, which looks just like an intentional open shift. [] if no WhenToWork export was loaded.
+ */
+export function namesNotInW2W(rows: W2WRow[], settings: Settings): string[] {
+  const known = new Set((settings.w2wEmployees ?? []).map(normName));
+  if (!known.size) return [];
+  const open = normName(settings.officials.openEmployee);
+  return [...new Set(rows.map((r) => r.employee.trim()))].filter((n) => n && normName(n) !== open && !known.has(normName(n)));
+}
+
+/** Roster sups (whether picked or not) with no WhenToWork name, or one not in the loaded employee list. */
+export function rosterNotInW2W(draft: Draft, settings: Settings): string[] {
+  const known = new Set((settings.w2wEmployees ?? []).map(normName));
+  return draft.roster
+    .filter((p) => {
+      const full = fullNameFor(p, settings);
+      return !full || (known.size > 0 && !known.has(normName(full)));
+    })
+    .map((p) => p.short);
+}
+
+/** The weeks a draft covers, Sunday to Saturday, from its first date to its last (one week if no end date). */
+export function draftWeeks(draft: Draft, settings: Settings): { from: Date; to: Date }[] {
+  if (!draft.start) return [];
+  const year = effectiveYear(settings);
+  const first = new Date(year, draft.start.month - 1, draft.start.day);
+  const end = titleEnd(draft, year) ?? first;
+  const out: { from: Date; to: Date }[] = [];
+  for (let from = new Date(year, first.getMonth(), first.getDate() - first.getDay()); from <= end; from = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 7))
+    out.push({ from, to: new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6) });
+  return out;
 }
 
 function csvValue(v: string, quoteAll: boolean): string {

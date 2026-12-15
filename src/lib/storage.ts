@@ -68,6 +68,7 @@ function migrateSports(s: Partial<Settings>, d: Settings): Pick<Settings, 'sport
       refs: Number(r.refs) || 0,
       // Kept only when set (blank = refs start with the sups).
       ...(r.refLead === null || r.refLead === undefined || String(r.refLead) === '' ? {} : { refLead: Number(r.refLead) || 0 }),
+      ...shiftFields(r, d.sports.find((b) => b.id === r.id)),
     })) as SportRule[];
     // Built-in rows added in a newer version (BB, IWP, DB...) are added once, unless you already have a
     // row with that id or label. Settings saved before `sportsSeen` existed had seen the first 4 rows.
@@ -95,6 +96,25 @@ function migrateSports(s: Partial<Settings>, d: Settings): Pick<Settings, 'sport
     if (key in counts) row.refs = Number(counts[key]) || 0;
   }
   return { sports, positions, sportsSeen: d.sports.map((r) => r.id) };
+}
+
+/** The fields used to build sup shifts from Fusion Play games (see skeleton.ts). */
+const SHIFT_FIELDS = ['facility', 'supCount', 'supLead', 'supStay', 'splitOver'] as const;
+
+/**
+ * A saved sport row's shift-building fields. Rows saved before these fields existed have none of them:
+ * a built-in row (BB, IWP, DB...) then gets the built-in values, so existing browsers get them too.
+ * Blank values are left out (blank = the default in skeleton.ts).
+ */
+function shiftFields(r: Partial<SportRule>, builtIn: SportRule | undefined): Partial<SportRule> {
+  const src = SHIFT_FIELDS.some((k) => k in r) ? r : (builtIn ?? {});
+  const out: Partial<SportRule> = {};
+  if (typeof src.facility === 'string' && src.facility.trim()) out.facility = src.facility;
+  for (const k of ['supCount', 'supLead', 'supStay', 'splitOver'] as const) {
+    const v = src[k];
+    if (v !== null && v !== undefined && String(v) !== '' && Number.isFinite(Number(v))) out[k] = Number(v);
+  }
+  return out;
 }
 
 export function loadSettings(): Settings {

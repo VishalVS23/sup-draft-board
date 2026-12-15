@@ -1,7 +1,9 @@
 // Export: (1) completed Excel, (2) WhenToWork CSV (sups + officials), (3) who-works-when summary.
 import { useMemo, useState } from 'react';
 import type { Draft, Settings } from '../types';
-import { buildW2WRows, effectiveYear, missingW2WNames, positionChecker, toCSV, unknownPositions } from '../lib/w2w';
+import {
+  buildW2WRows, draftWeeks, effectiveYear, missingW2WNames, namesNotInW2W, positionChecker, rosterNotInW2W, toCSV, unknownPositions,
+} from '../lib/w2w';
 import { titleEnd, weekCount } from '../lib/weeks';
 import { dateForDay, formatDate } from '../lib/time';
 import { unmatchedSports } from '../lib/sports';
@@ -30,6 +32,15 @@ export function ExportModal({ draft, settings, onSettings, onSkip, onOpenSetting
   const missing = useMemo(() => missingW2WNames(draft, settings), [draft, settings]);
   const badPositions = useMemo(() => unknownPositions(rows, settings), [rows, settings]);
   const noSport = useMemo(() => unmatchedSports(draft, settings), [draft, settings]);
+  // Names WhenToWork won't recognize: their shifts would import as Unassigned (looks like an open shift).
+  const notInW2W = useMemo(() => namesNotInW2W(rows, settings), [rows, settings]);
+  const rosterMissing = useMemo(() => rosterNotInW2W(draft, settings), [draft, settings]);
+  const haveW2WList = (settings.w2wEmployees ?? []).length > 0;
+  // One CSV per week: WhenToWork's upload only fills the week you're looking at and skips the rest.
+  const weekFiles = useMemo(
+    () => draftWeeks(draft, settings).map((w) => ({ ...w, rows: buildW2WRows(draft, settings, w) })),
+    [draft, settings],
+  );
   const isKnown = positionChecker(settings);
   const listName = settings.knownPositions.length ? 'your WhenToWork file' : 'the built-in WhenToWork position list';
   // Rows per position, e.g. "Indoor Soccer Official: 4", to sanity-check official counts at a glance.
@@ -55,14 +66,23 @@ export function ExportModal({ draft, settings, onSettings, onSkip, onOpenSetting
     }
   };
 
-  const exportCSV = () => {
+  /** The sheet as opened (or as built from Fusion Play), with no picks. */
+  const exportBlank = () => {
+    const original = loadOriginal();
+    if (!original) return setExcelMsg(['The original workbook is missing. Import the file again.']);
+    download(draft.fileName, original, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  };
+
+  const exportCSV = (week?: (typeof weekFiles)[number]) => {
     const problems = [
+      notInW2W.length && `WhenToWork won't recognize these names, so their shifts will import as UNASSIGNED (they look like open shifts):\n  ${notInW2W.join(', ')}`,
       missing.length && `These names have no WhenToWork match and will be exported as typed:\n  ${missing.join(', ')}`,
       badPositions.length && `These positions aren't in ${listName}:\n  ${badPositions.join(', ')}`,
       noSport.length && `These sports aren't in Settings → Sports & positions (default positions used):\n  ${noSport.join(', ')}`,
     ].filter(Boolean);
     if (problems.length && !confirm(`${problems.join('\n\n')}\n\nExport anyway?`)) return;
-    download(`${baseName(draft.fileName)} - WhenToWork.csv`, toCSV(rows, settings), 'text/csv');
+    if (!week) return download(`${baseName(draft.fileName)} - WhenToWork.csv`, toCSV(rows, settings), 'text/csv');
+    download(`${baseName(draft.fileName)} - WhenToWork - week of ${formatDate(week.from, 'M-D')}.csv`, toCSV(week.rows, settings), 'text/csv');
   };
 
   return (
@@ -73,7 +93,10 @@ export function ExportModal({ draft, settings, onSettings, onSkip, onOpenSetting
         <section className="export-sec">
           <h3>1. Completed Excel sheet</h3>
           <p className="muted">Fills the Sup column ("Name" or "Name/Name"), marks "p" for everyone picked, and highlights changes yellow.</p>
-          <button className="primary" onClick={exportExcel}>Download "{completedFileName(draft.fileName)}"</button>
+          <button className="primary" onClick={exportExcel}>Download "{completedFileName(draft.fileName)}"</button>{' '}
+          <button onClick={exportBlank} title="The sheet as it was opened or built from Fusion Play, with no picks: the one to send Matt before the draft">
+            Download blank sheet
+          </button>
           {excelMsg.map((m) => <p key={m}>{m}</p>)}
         </section>
 
@@ -107,6 +130,26 @@ export function ExportModal({ draft, settings, onSettings, onSkip, onOpenSetting
               include empty official boxes as open shifts
             </label>
           </p>
+          {notInW2W.length > 0 && (
+            <div className="alert danger">
+              <strong>WhenToWork won't recognize:</strong> {notInW2W.join(', ')}. Their shifts would import as <strong>Unassigned</strong>,
+              which looks just like an open shift. Fix their WhenToWork names first.{' '}
+              <button className="link" onClick={onOpenSettings}>Settings → Roster &amp; names</button>
+            </div>
+          )}
+          {!haveW2WList && (
+            <div className="alert">
+              Names can't be checked against WhenToWork yet. Load a WhenToWork schedule export in{' '}
+              <button className="link" onClick={onOpenSettings}>Settings → Roster &amp; names</button> once; the app remembers the employee list.
+            </div>
+          )}
+          {rosterMissing.length > 0 && (
+            <div className="alert info">
+              {rosterMissing.length} of {draft.roster.length} sups on the roster have no WhenToWork match yet (only a problem if they pick a
+              shift): {rosterMissing.join(', ')}.{' '}
+              <button className="link" onClick={onOpenSettings}>Fix in Settings → Roster</button>
+            </div>
+          )}
           {missing.length > 0 && (
             <div className="alert">
               <strong>No WhenToWork name for:</strong> {missing.join(', ')}{' '}
@@ -127,8 +170,8 @@ export function ExportModal({ draft, settings, onSettings, onSkip, onOpenSetting
               or pick a sport in the shift's ✎ editor.
             </div>
           )}
-          {missing.length + badPositions.length + noSport.length === 0 && rows.length > 0 && (
-            <div className="alert info">✓ Every name and position checks out.</div>
+          {haveW2WList && notInW2W.length + missing.length + badPositions.length + noSport.length === 0 && rows.length > 0 && (
+            <div className="alert info">✓ Every picked name is a WhenToWork employee and every position checks out.</div>
           )}
           <p className="muted">
             Rows by position: {byPosition.map(([p, n]) => `${p || '(blank)'} × ${n}`).join(' · ') || 'none'}
@@ -143,7 +186,7 @@ export function ExportModal({ draft, settings, onSettings, onSkip, onOpenSetting
                     <tr key={i} className={bad ? 'flag' : ''}>
                       {settings.w2w.columns.map((c, j) => (
                         <td key={j} className={c.field === 'position' && bad ? 'bad-pos' : ''} title={c.field === 'position' && bad ? `Not in ${listName}` : undefined}>
-                          {c.field === 'text' ? c.value ?? '' : r[c.field] || (c.field === 'employee' && r.role === 'Official' ? '(open)' : '')}
+                          {c.field === 'text' ? c.value ?? '' : r[c.field] || (c.field === 'employee' && r.role === 'Official' ? '(open: left blank in the file)' : '')}
                         </td>
                       ))}
                     </tr>
@@ -152,9 +195,26 @@ export function ExportModal({ draft, settings, onSettings, onSkip, onOpenSetting
               </tbody>
             </table>
           </div>
-          <div className="modal-actions left">
-            <button className="primary" onClick={exportCSV}>Download WhenToWork CSV</button>
-          </div>
+          {weekFiles.length > 1 ? (
+            <>
+              <p>
+                <strong>One file per week:</strong> WhenToWork's upload only fills the week you're looking at and skips every other
+                row. Go to each week in WhenToWork and upload that week's file.
+              </p>
+              <div className="modal-actions left">
+                {weekFiles.map((w) => (
+                  <button key={w.from.getTime()} className="primary" disabled={!w.rows.length} onClick={() => exportCSV(w)}>
+                    Week of {formatDate(w.from, 'M/D')} ({w.rows.length} rows)
+                  </button>
+                ))}
+                <button onClick={() => exportCSV()} title="Every week in one file (WhenToWork would only take the week on screen)">All weeks in one file</button>
+              </div>
+            </>
+          ) : (
+            <div className="modal-actions left">
+              <button className="primary" onClick={() => exportCSV()}>Download WhenToWork CSV</button>
+            </div>
+          )}
         </section>
 
         <section className="export-sec">

@@ -100,6 +100,7 @@ export function applyW2WExport(data: W2WExportData, draft: Draft | null, setting
   const byFirst = (first: string) => all.filter((n) => firstNameOf(n).toLowerCase() === first.toLowerCase());
 
   next.knownPositions = [...new Set([...settings.knownPositions, ...data.positions])].sort();
+  next.w2wEmployees = [...all].sort(); // exported names are checked against these (Export window)
   report.push(`Found ${all.length} employees and ${data.positions.length} position names.`);
 
   // Sups from the sheet

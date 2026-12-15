@@ -92,8 +92,12 @@ export async function exportCompletedWorkbook(
     }
   }
 
-  // "p" next to everyone who got a sup shift.
-  if (draft.rosterCol && draft.rosterCol > 1) {
+  // The picking order was pasted in the app: write the whole list again in the new order.
+  if (draft.rosterRewrite && draft.rosterCol && draft.rosterCol > 1) {
+    rewritePickingOrder(ws, draft, settings, draft.rosterCol, setCell);
+  }
+  // Otherwise: "p" next to everyone who got a sup shift.
+  else if (draft.rosterCol && draft.rosterCol > 1) {
     const stats = personStats(assignments(draft, settings).filter((a) => a.role === 'sup'));
     for (const p of draft.roster)
       if (p.row && stats.has(p.id)) ws.getCell(p.row, draft.rosterCol - 1).value = 'p';
@@ -117,6 +121,43 @@ export async function exportCompletedWorkbook(
   }
 
   return { buffer: (await wb.xlsx.writeBuffer()) as ArrayBuffer, warnings };
+}
+
+/**
+ * Clear the old Picking Order list and write draft.roster under the header instead: returners, then a
+ * "New Kids" line and the new staff (if any), then people added in the app (yellow). "p" next to everyone
+ * with a sup shift.
+ */
+function rewritePickingOrder(
+  ws: ExcelJS.Worksheet, draft: Draft, settings: Settings, col: number,
+  setCell: (r: number, c: number, value: ExcelJS.CellValue, style: Style, yellow: boolean) => void,
+) {
+  let header = 0;
+  for (let r = 1; r <= 300 && !header; r++) if (/^picking\s*order/i.test(cellText(ws.getCell(r, col)))) header = r;
+  if (!header) return;
+  const nameStyle = copy(ws.getCell(header + 1, col).style);
+  // Clear the old list (and its "p" marks) until three empty rows in a row.
+  for (let r = header + 1, blanks = 0; blanks < 3 && r < header + 400; r++) {
+    const used = cellText(ws.getCell(r, col)) || cellText(ws.getCell(r, col - 1));
+    blanks = used ? 0 : blanks + 1;
+    ws.getCell(r, col).value = null;
+    ws.getCell(r, col - 1).value = null;
+  }
+  const stats = personStats(assignments(draft, settings).filter((a) => a.role === 'sup'));
+  let r = header + 1;
+  const write = (p: Draft['roster'][number]) => {
+    setCell(r, col, p.sheetName, nameStyle, p.group === 'extra');
+    if (stats.has(p.id)) ws.getCell(r, col - 1).value = 'p';
+    r++;
+  };
+  draft.roster.filter((p) => p.group === 'returner').forEach(write);
+  const newKids = draft.roster.filter((p) => p.group === 'new');
+  if (newKids.length) {
+    setCell(r, col, 'New Kids', { ...nameStyle, font: { ...nameStyle.font, bold: true } }, false);
+    r++;
+    newKids.forEach(write);
+  }
+  draft.roster.filter((p) => p.group === 'extra').forEach(write);
 }
 
 /** "Draft 1 - Fall 26.xlsx" -> "Draft 1 - Fall 26 - Completed.xlsx" */

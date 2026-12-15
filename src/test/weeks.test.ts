@@ -91,23 +91,27 @@ describe('building official slots from Fusion Play games', () => {
   const settings = testSettings();
   const { slots, report } = slotsFromGames(readSchedule(parseCSV(csv), 2026, true), d, settings, 2026);
 
+  // The file's games run 11/15 to 11/22, so 12/2 and 12/6 copy the counts from the same night in the file.
   it('one slot per block and date, sized games-at-once × refs per game', () => {
     // BB refs start 15 min before the first game (5:45, 6:45); IWP refs start with the sups (6:45).
     expect(slots.map((s) => [`${s.date!.month}/${s.date!.day}`, s.sport, s.start, s.end, s.names.length])).toEqual([
       ['11/15', 'BB', '5:45 PM', '8:00 PM', 6], // 2 games at 6:00 × 3
-      ['11/22', 'BB', '6:45 PM', '8:00 PM', 3], // 1 game at 7:00 × 3; 12/6 has no games: no slot
+      ['11/22', 'BB', '6:45 PM', '8:00 PM', 3], // 1 game at 7:00 × 3
+      ['12/6', 'BB', '5:45 PM', '8:00 PM', 6], // after the file's last game: copied from 11/15
       ['11/18', 'IWP', '6:45 PM', '9:45 PM', 2], // 2 games at 7:30 × 1
+      ['12/2', 'IWP', '6:45 PM', '9:45 PM', 2], // copied from 11/18
     ]);
     expect(slots.every((s) => s.fromGames && s.linkedShiftId)).toBe(true);
   });
   it('reports games with no sup shift', () => {
-    expect(report[0]).toBe('3 official slots made, 11 official shifts in all.');
-    expect(report[1]).toMatch(/1 game had no matching sup shift.*Softball/);
+    expect(report[0]).toBe('5 official slots made, 19 official shifts in all.');
+    expect(report[1]).toMatch(/only has games from 11\/15 to 11\/22, so 2 nights in other weeks copied/);
+    expect(report[2]).toMatch(/1 game had no matching sup shift.*Softball/);
   });
   it('the WhenToWork CSV gets one open shift per box, on that date only', () => {
     const withSlots = { ...d, officials: slots.map((s, i) => ({ ...s, id: `o${i}` })) };
     const refs = buildW2WRows(withSlots, settings).filter((r) => r.role === 'Official');
-    expect(refs).toHaveLength(11);
+    expect(refs).toHaveLength(19);
     expect(refs.filter((r) => r.date === '11/15/2026')).toHaveLength(6);
     expect(refs.every((r) => r.employee === '')).toBe(true);
     expect(refs[0].position).toBe('5on5 Basketball Official');
@@ -115,6 +119,6 @@ describe('building official slots from Fusion Play games', () => {
   it('re-sync leaves those slots alone', () => {
     const withSlots = { ...d, officials: slots.map((s, i) => ({ ...s, id: `o${i}` })) };
     const res = resyncSlots(withSlots, settings);
-    expect(res.officials.map((o) => o.names.length)).toEqual([6, 3, 2]);
+    expect(res.officials.map((o) => o.names.length)).toEqual([6, 3, 6, 2, 2]);
   });
 });

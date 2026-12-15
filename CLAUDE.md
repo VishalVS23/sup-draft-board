@@ -41,16 +41,30 @@ The README has user docs and a code map.
 - Sup shift numbers are always computed 1..N across the week (`shiftNumbers`), never stored.
 - Days with added/deleted shifts get their Excel block rewritten. Otherwise cells are edited in place. Changes = yellow FFFF00.
 
+- Start from Fusion Play (decided 2026-12-15, replaces needing the director's sheet): `skeleton.ts` builds sup
+  shifts from games (per sport row: facility, supCount, supLead, supStay, splitOver; defaults 30/60/1/never;
+  second shift starts HANDOFF=15 min before its first game). `skeletonSheet.ts` writes a director-layout .xlsx, which
+  goes through the normal parseWorkbook + preview flow (and is the "blank sheet" sent to Matt). Ref slots are built
+  from the same games. Picking order changes weekly (Matt decides): "Paste order" → `setRoster` + `Draft.rosterRewrite`
+  (the Excel export rewrites column R). Checked on the real 11/15 file: BB/IWP all nights and Mon DB match Draft 8.
 - Multi-week drafts (`src/lib/weeks.ts`): a title like "Sunday 11/15- Tuesday 12/8" repeats every pick weekly to
   the last date. `Draft.skip` holds no-games dates (read from a "No Games ..." sheet note, editable in Export).
   "(Only 12/4)" in a sport limits it to those dates. Used by the W2W CSV, "who works when" and coverage.
+
+- WhenToWork import confirmed 2026-12-15 (Claude in Chrome test): rows land on the right day/time/position, blank
+  employee = open shift. Upload only fills the week on screen, so Export gives one CSV per week (`draftWeeks`).
+  An unknown employee name imports as Unassigned: `settings.w2wEmployees` (from the W2W export) is checked in Export.
+  `slotsFromGames` copies ref counts to draft dates outside the Fusion file's date range.
 
 ## Open items / unverified assumptions
 - Checked 2026-12-14 against real files (kept outside the repo, never commit them: they have real names):
   director sheets Draft 7/8 parse correctly, the real WhenToWork export reads (Employee Name / Position Name), and
   Fusion Play's "Game Reports" CSV reads (date+time in one cell, Team One/Two, no facility, no end time).
-- Open (unassigned) official shifts export with a blank employee. Unconfirmed that WhenToWork accepts this
-  (configurable: Settings → Officials & positions → open employee value). The W2W *import* format is also unconfirmed.
+- Open (unassigned) official shifts export with a blank employee: confirmed working in WhenToWork (2026-12-15).
+- "Start from Fusion Play" UI was clicked through in headless Edge with the sample file only; not yet with a real
+  upcoming-games export. Not built yet from the 12-15 test report: refs "per shift" vs "per game" per sport (IWP needs
+  2 per shift), nickname match suggestions, Coverage using time/facility, a lasting import summary, explaining
+  "(Only 12/4)" in Coverage.
 - Sport registry `refs` = officials PER GAME. Main flow: Officials tab → "Build from Fusion Play games"
   (`slotsFromGames` in coverage.ts): per sup-shift block (same day/sport/time) and date, boxes = most games
   starting at once × refs. Those slots have `date` + `fromGames` (re-sync leaves them alone). Matched the real

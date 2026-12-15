@@ -53,6 +53,57 @@ export function makeShortNames(sheetNames: string[]): string[] {
   });
 }
 
+/**
+ * A pasted picking order → clean lines, top = picks first. One name per line (or comma-separated if it's
+ * all on one line). Numbering and bullets ("1.", "2)", "-", "•") are removed. A "New Kids" line is kept
+ * (it starts the new-staff group). Repeated names are dropped.
+ */
+export function parseOrderList(text: string): string[] {
+  const lines = text.includes('\n') ? text.split(/\r?\n/) : text.split(',');
+  const out: string[] = [];
+  for (const raw of lines) {
+    const name = raw.replace(/^\s*(\d+\s*[.)\-:]?|[-•*])\s*/, '').replace(/\s+/g, ' ').trim();
+    if (name && !out.some((x) => norm(x) === norm(name))) out.push(name);
+  }
+  return out;
+}
+
+/**
+ * Match pasted names to people the app already knows (this draft's roster, the last picking order), so
+ * "Ced" or "Cedrick Johnson" keeps Cedrick's saved WhenToWork name. A known person keeps their name as
+ * first written; anyone else is new. Returns the names to use, in order, plus the ones never seen before.
+ */
+export function matchOrder(lines: string[], known: Person[], settings: Settings): { names: string[]; isNew: string[] } {
+  const names: string[] = [];
+  const isNew: string[] = [];
+  for (const line of lines) {
+    if (/^new\s*kids?$/i.test(line)) { names.push(line); continue; }
+    const p = resolvePerson(line, known, settings);
+    if (p) names.push(p.sheetName);
+    else { names.push(line); isNew.push(line); }
+  }
+  return { names, isNew };
+}
+
+/** People from a list of names (as matchOrder gives them), with short names. A "New Kids" line starts that group. */
+export function peopleFromNames(names: string[]): Person[] {
+  const raw: { name: string; group: Group }[] = [];
+  let group: Group = 'returner';
+  for (const n of names) {
+    if (/^new\s*kids?$/i.test(n)) { group = 'new'; continue; }
+    raw.push({ name: n.trim(), group });
+  }
+  const shorts = makeShortNames(raw.map((x) => x.name));
+  return raw.map((x, i) => ({ id: x.name.toLowerCase(), sheetName: x.name, short: shorts[i], group: x.group, row: null }));
+}
+
+/** Everyone the app already knows by name: this draft's roster plus the last picking order. */
+export function knownSups(draft: Draft | null, settings: Settings): Person[] {
+  const list = [...(draft?.roster ?? [])];
+  for (const p of peopleFromNames(settings.pickingOrder ?? [])) if (!list.some((x) => x.id === p.id)) list.push(p);
+  return list;
+}
+
 /** WhenToWork full name for a person: from settings, else the column-R name if it has a last name. */
 export function fullNameFor(p: Person, settings: Settings): string {
   const fromSettings = settings.people[p.id]?.fullName?.trim();

@@ -108,6 +108,11 @@ export interface Draft {
    * dates. Any "M/D" or "M/D - M/D" in the text counts. Missing in drafts saved by older versions.
    */
   skip?: string;
+  /**
+   * True once the picking order was pasted in the app ("Paste order"). The Excel export then rewrites the
+   * whole Picking Order list in this order, instead of only adding "p" marks next to the names already there.
+   */
+  rosterRewrite?: boolean;
 }
 
 export type W2WField =
@@ -149,6 +154,17 @@ export interface SportRule {
    * but never before the sup shift (BB: 15 → 5:45 for a 6:00 game). Unset/null = same time as the sups (IWP).
    */
   refLead?: number | null;
+  // ---- Building sup shifts from Fusion Play games (skeleton.ts). Unset = the defaults written there. ----
+  /** Building written in the Facility column, e.g. "AFC" (Fusion Play doesn't say). */
+  facility?: string;
+  /** Sup shifts (rows) per time block, e.g. 2 for BB (two sups on at once). Default 1. */
+  supCount?: number;
+  /** Sups start this many minutes before the first game. Default 30. */
+  supLead?: number;
+  /** Sups stay this many minutes after the last game starts. Default 60. */
+  supStay?: number;
+  /** A night longer than this many hours is split into shifts that overlap 15 minutes. Unset = never split. */
+  splitOver?: number | null;
 }
 
 export interface Settings {
@@ -171,6 +187,11 @@ export interface Settings {
    * every imported sheet gets them added to its roster (unless the sheet already lists them).
    */
   extraSups: string[];
+  /**
+   * The last picking order pasted or used (sup names, top = picks first). Fills the "picking order" box when
+   * a new week is built from Fusion Play and no draft is open.
+   */
+  pickingOrder?: string[];
   /** Officials roster: short names (their full names/aliases live in `people` under "o:<name>"). */
   officialsRoster: string[];
   /** The sport registry: one row per sport/format (Indoor vs Outdoor Soccer are separate rows). */
@@ -182,6 +203,11 @@ export interface Settings {
   sportsSeen?: string[];
   /** Fallback WhenToWork positions for shifts whose sport isn't in the registry. */
   positions: { sup: string; official: string };
+  /**
+   * Employee names from the last WhenToWork export loaded in Settings → Roster. Exported names are checked
+   * against it: a name WhenToWork doesn't know imports as an Unassigned shift (looks like an open shift).
+   */
+  w2wEmployees?: string[];
   /** Position names seen in a WhenToWork export (used to check spelling). */
   knownPositions: string[];
   officials: {

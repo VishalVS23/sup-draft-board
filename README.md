@@ -50,8 +50,23 @@ Even when hosted, files you import never leave your computer.
 
 ## Using it during the draft
 
-### 1. Import
-Drag the director's `.xlsx` onto the start screen. A preview lists every shift by day, the dates read from
+### 1. Start the week
+**From Fusion Play (no director's sheet needed):** export the week's games from Fusion Play (**Game Reports**, CSV).
+On the start screen (or **New week** in the top bar) click **Start from Fusion Play games…**, choose the file, and
+paste the picking order (one name per line; last week's order is filled in). The app builds:
+- **Sup shifts**: for each night and sport, the shift starts "arrive" minutes before the first game and ends "stay"
+  minutes after the last game starts. A night longer than the sport's "split" hours becomes two shifts (the second
+  sup arrives 15 minutes before their first game). Rules are in **Settings → Sports & positions → Building sup shifts
+  from Fusion Play games**; the built-in BB/IWP/DB values match the real Draft 8 (BB: 2 sups, 5:30 - 8:00 and 7:45 - 11:00).
+  If the file covers several weeks, nights with no games at all become the "No Games" dates, and a sport that only
+  plays some weeks gets "(Only 12/4)".
+- **Ref shifts** from the same games (see the Officials tab).
+- **An Excel sheet in the director's layout.** Send it to Matt with **Export → Download blank sheet**.
+
+When Matt sends this week's order, click **Paste order** above the picking order (one undo step). The Completed
+Excel then writes the list in that order.
+
+**From the director's sheet:** drag the director's `.xlsx` onto the start screen. A preview lists every shift by day, the dates read from
 the title, and the picking order. Check that every shift is there, fix the year if needed, then click
 **Looks right — start drafting**.
 
@@ -170,7 +185,11 @@ Click **Export**:
   date(s) it names. "Who works when" lists every date too. Default columns, all values in double quotes:
   `"employee name","date","start time","end time","position name","shift description"`.
   Before downloading it lists any drafted name with no WhenToWork match (and any position name WhenToWork
-  doesn't know, if you loaded a WhenToWork file).
+  doesn't know, if you loaded a WhenToWork file). Once a WhenToWork export has been loaded in Settings → Roster,
+  the app remembers its employee list and flags (red) any exported name WhenToWork doesn't know: WhenToWork would
+  import those shifts as **Unassigned**, which looks just like an open shift. It also lists roster sups with no match yet.
+  **One file per week:** WhenToWork's upload only fills the week on screen and skips the rest, so a multi-week
+  draft gets one download button per week (Sunday to Saturday).
 - **Who works when**: copy it or download it as `.txt`.
 
 ---
@@ -227,6 +246,8 @@ are left out of the Excel file (with a warning). They are still in the WhenToWor
 | File | What's in it |
 | --- | --- |
 | `src/lib/parseWorkbook.ts` | Reads the director's sheet into a draft |
+| `src/lib/skeleton.ts` | Fusion Play games → the week's sup shifts (arrive/stay/split rules, No Games dates) |
+| `src/lib/skeletonSheet.ts` | Writes those shifts as an Excel sheet in the director's layout (then read like his) |
 | `src/lib/time.ts` | Time parsing (messy spacing, PM), overlaps, date/time formatting |
 | `src/lib/roster.ts` | Name matching, nicknames, autocomplete |
 | `src/lib/draft.ts` | Shift numbers, hours, warnings, Sup cell text |

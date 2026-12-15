@@ -111,6 +111,7 @@ small { color: var(--muted); font-size: 0.75rem; }
   border-radius: 14px; background: var(--surface); cursor: pointer; font-size: 1.2rem;
 }
 .drop.over { background: var(--accent-soft); }
+.start-fusion { margin: 1.2rem 0; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; }
 
 /* ---------- Top bar ---------- */
 .topbar {
@@ -177,6 +178,7 @@ small { color: var(--muted); font-size: 0.75rem; }
 /* ---------- Sidebar ---------- */
 .sidebar { background: var(--surface); border-radius: 10px; padding: 0.6rem; position: sticky; top: 4.5rem; max-height: calc(100vh - 5.5rem); overflow: auto; }
 .sidebar h2 { margin: 0 0 0.4rem; font-size: 1.1rem; }
+.sidebar h2 .right { float: right; font-weight: normal; }
 .sidebar h3 { margin: 0.6rem 0 0.2rem; font-size: 0.85rem; text-transform: uppercase; color: var(--muted); }
 .sidebar ol { list-style: none; margin: 0; padding: 0; }
 .sidebar li { display: grid; grid-template-columns: 1.2rem 1fr auto; gap: 0.3rem; padding: 0.15rem 0.3rem; border-radius: 4px; }
@@ -205,6 +207,7 @@ small { color: var(--muted); font-size: 0.75rem; }
 .csv { font-size: 0.75rem; background: var(--code-bg); padding: 0.5rem; overflow: auto; max-height: 15rem; }
 .alert { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 6px; padding: 0.5rem 0.7rem; margin: 0.4rem 0; }
 .alert.info { background: var(--info-bg); border-color: var(--info-line); }
+.alert.danger { border: 2px solid #d33; }
 .form { display: flex; flex-direction: column; gap: 0.7rem; }
 .form label, .form .field { display: flex; flex-direction: column; gap: 0.2rem; font-weight: 600; }
 /* Checkbox labels only as wide as their text, so clicking empty space beside them does nothing. */

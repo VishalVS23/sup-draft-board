@@ -11,12 +11,17 @@ interface Props {
   next?: Person | null;
   /** Names typed that aren't on any roster. */
   unknown: { name: string; st: PersonStats }[];
+  /** "Paste order" button (sup tab only): replace the picking order with this week's list. */
+  onEditOrder?: () => void;
 }
 
-export function Sidebar({ title, groups, stats, next, unknown }: Props) {
+export function Sidebar({ title, groups, stats, next, unknown, onEditOrder }: Props) {
   return (
     <aside className="sidebar">
-      <h2>{title}</h2>
+      <h2>
+        {title}
+        {onEditOrder && <button className="link right" onClick={onEditOrder} title="Paste this week's picking order from Matt">Paste order</button>}
+      </h2>
       {next !== undefined && (
         <div className="upnext">
           Up next: <strong>{next ? next.short : 'everyone has a shift'}</strong>

@@ -1,5 +1,5 @@
 // All changes to the draft go through this reducer, which also keeps undo/redo history.
-import type { Draft, OfficialSlot, Shift } from '../types';
+import type { Draft, OfficialSlot, Person, Shift } from '../types';
 import { newId } from './parseWorkbook';
 
 export interface History {
@@ -25,6 +25,8 @@ export type Action =
   /** No-games dates for a multi-week draft (Draft.skip). */
   | { type: 'setSkip'; value: string }
   | { type: 'addPerson'; name: string }
+  /** Replace the picking order ("Paste order"). Names already typed in boxes stay. */
+  | { type: 'setRoster'; roster: Person[] }
   /** Remove a person who was added by hand (group "extra"). Names already typed in boxes stay. */
   | { type: 'removePerson'; id: string }
   // Officials tab
@@ -131,6 +133,11 @@ export function reducer(h: History, a: Action): History {
       return commit(h, (d) => void (d.supsPerShift = a.supsPerShift));
     case 'setSkip':
       return commit(h, (d) => void (d.skip = a.value));
+    case 'setRoster':
+      return commit(h, (d) => {
+        d.roster = a.roster;
+        d.rosterRewrite = true; // the Excel export writes the list in this new order
+      });
     case 'addPerson':
       return commit(h, (d) => {
         const name = a.name.trim();

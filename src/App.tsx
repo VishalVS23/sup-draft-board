@@ -8,7 +8,9 @@ import {
   assignments, findWarnings, officialNumbers, officialPeople,
   personStats, shiftNumbers, showsSecondBox, slotFromShift, sortedOfficials, upNext,
 } from './lib/draft';
-import { carryOverSups, fullNameFor, resolvePerson, suggest } from './lib/roster';
+import { carryOverSups, fullNameFor, knownSups, matchOrder, parseOrderList, peopleFromNames, resolvePerson, suggest } from './lib/roster';
+import { buildSkeleton } from './lib/skeleton';
+import { skeletonWorkbook } from './lib/skeletonSheet';
 import { refsFor, resyncSlots } from './lib/sports';
 import { download, loadDraft, loadOriginal, loadSettings, saveDraft, saveOriginal, saveSettings } from './lib/storage';
 import { draftFileName, makeDraftFile, readDraftFile } from './lib/draftFile';
@@ -22,6 +24,8 @@ import { ExportModal } from './components/ExportModal';
 import { SettingsModal } from './components/SettingsModal';
 import { useTheme } from './components/useTheme';
 import { CoverageModal, type LoadedSchedule } from './components/CoverageModal';
+import { FusionStartModal } from './components/FusionStartModal';
+import { PickingOrderModal } from './components/PickingOrderModal';
 
 type Pending = { draft: Draft; notes: string[]; buffer: ArrayBuffer };
 
@@ -30,7 +34,10 @@ export default function App() {
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
   const [pending, setPending] = useState<Pending | null>(null);
   const [tab, setTab] = useState<'sups' | 'officials'>('sups');
-  const [modal, setModal] = useState<'settings' | 'export' | 'coverage' | null>(null);
+  const [modal, setModal] = useState<'settings' | 'export' | 'coverage' | 'order' | null>(null);
+  // The start screen while a draft is open ("New week"), and its "Start from Fusion Play" window.
+  const [showStart, setShowStart] = useState(false);
+  const [fusionOpen, setFusionOpen] = useState(false);
   // Fusion Play schedule loaded in the Coverage window. Kept in memory only (not autosaved).
   const [schedule, setSchedule] = useState<LoadedSchedule | null>(null);
   const [jump, setJump] = useState('');
@@ -136,19 +143,79 @@ export default function App() {
     try {
       const buffer = await file.arrayBuffer();
       const res = await parseWorkbookBuffer(buffer.slice(0), file.name);
-      // Supervisors added in Settings in earlier weeks (not on the director's sheet) carry over.
-      const carried = carryOverSups(res.draft, settings.extraSups);
-      if (carried.added.length) res.notes.push(`Added from Settings (not on the sheet): ${carried.added.join(', ')}`);
-      if (carried.onSheet.length) {
-        // The sheet lists them now, so Settings doesn't need to keep adding them.
-        res.notes.push(`Now on the sheet, so no longer added from Settings: ${carried.onSheet.join(', ')}`);
-        setSettings({ ...settings, extraSups: settings.extraSups.filter((n) => !carried.onSheet.includes(n.trim())) });
-      }
+      setSettings(carryOver(res.draft, res.notes, settings));
       setPending({ ...res, buffer });
     } catch (e) {
       alert(`Couldn't read that file: ${(e as Error).message}`);
     }
   };
+  /**
+   * Supervisors added in Settings in earlier weeks (not on the sheet) carry over to a new draft.
+   * Returns the settings to save (people the sheet now lists are no longer added from Settings).
+   */
+  const carryOver = (d: Draft, notes: string[], s: Settings): Settings => {
+    const carried = carryOverSups(d, s.extraSups);
+    if (carried.added.length) notes.push(`Added from Settings (not on the sheet): ${carried.added.join(', ')}`);
+    if (!carried.onSheet.length) return s;
+    notes.push(`Now on the sheet, so no longer added from Settings: ${carried.onSheet.join(', ')}`);
+    return { ...s, extraSups: s.extraSups.filter((n) => !carried.onSheet.includes(n.trim())) };
+  };
+
+  /**
+   * "Start from Fusion Play games": games → sup shifts (skeleton.ts) → an Excel sheet in the director's
+   * layout (skeletonSheet.ts) → read back like any director sheet, plus ref slots from the same games.
+   * Shows the "Check the import" screen. Returns an error message, or null.
+   */
+  const buildFromFusion = async (file: File, orderText: string): Promise<string | null> => {
+    try {
+      const rows = await readScheduleFile(file);
+      const sched = readSchedule(rows, effectiveYear(settings), settings.assumePM);
+      const skel = buildSkeleton(sched.games, settings);
+      // The games' year is the draft's year (dates in the title have no year).
+      const gameYear = sched.games[0].date.getFullYear();
+      let next: Settings = gameYear === effectiveYear(settings) ? settings : { ...settings, year: gameYear };
+
+      const { names, isNew } = matchOrder(parseOrderList(orderText), knownSups(draft, settings), settings);
+      const buffer = await skeletonWorkbook(skel, names);
+      const res = await parseWorkbookBuffer(buffer.slice(0), skel.fileName);
+      const notes = [...skel.notes];
+      if (!names.length) notes.push('No picking order yet. Use "Paste order" next to the picking order when Matt sends it.');
+      if (isNew.length) notes.push(`New names (add their WhenToWork names in Settings → Roster & names): ${isNew.join(', ')}`);
+      next = carryOver(res.draft, notes, next);
+      if (names.length) next = { ...next, pickingOrder: names };
+
+      // Ref shifts from the same games: per sup-shift block and date, games at once × refs per game.
+      const { slots: made, report } = slotsFromGames(sched, res.draft, next, effectiveYear(next));
+      res.draft.officials = made.map((sl) => ({ ...sl, id: newId() }));
+      notes.push(`Officials: ${report.join(' ')}`);
+      if (sched.unreadable.length) notes.push(`${sched.unreadable.length} row(s) of the Fusion Play file couldn't be read (rows ${sched.unreadable.slice(0, 10).join(', ')}).`);
+      if (sched.cancelled) notes.push(`${sched.cancelled} cancelled game(s) left out.`);
+
+      setSettings(next);
+      setSchedule({ fileName: file.name, rows }); // also used by Coverage and "Build from Fusion Play games"
+      setPending({ draft: res.draft, notes: [...notes, ...res.notes], buffer });
+      setFusionOpen(false);
+      return null;
+    } catch (e) {
+      return `Couldn't build the week from that file: ${(e as Error).message}`;
+    }
+  };
+
+  /** "Paste order": this week's picking order from Matt. People added by hand who aren't in it stay at the end. */
+  const pasteOrder = (text: string): string[] => {
+    if (!draft) return [];
+    const { names, isNew } = matchOrder(parseOrderList(text), knownSups(draft, settings), settings);
+    const roster = peopleFromNames(names);
+    for (const p of draft.roster) if (p.group === 'extra' && !roster.some((x) => x.id === p.id)) roster.push(p);
+    dispatch({ type: 'setRoster', roster });
+    if (names.length) setSettings({ ...settings, pickingOrder: names });
+    const notes: string[] = [];
+    if (isNew.length) notes.push(`New names (add their WhenToWork names in Settings → Roster & names): ${isNew.join(', ')}`);
+    const dropped = draft.roster.filter((p) => p.group !== 'extra' && !roster.some((x) => x.id === p.id)).map((p) => p.short);
+    if (dropped.length) notes.push(`Not in the new order (removed from the list): ${dropped.join(', ')}`);
+    return notes;
+  };
+
   // ---- Saved draft files (whole draft + original .xlsx + settings in one .json) ----
   const saveDraftFile = () => {
     if (!draft) return;
@@ -169,6 +236,7 @@ export default function App() {
     saveOriginal(opened.original);
     dispatch({ type: 'load', draft: opened.draft });
     setPending(null);
+    setShowStart(false);
     setTab('sups');
     if (!opened.original) alert('This saved draft has no original Excel file, so "Completed Excel" export won\'t work until you import the .xlsx again. The WhenToWork CSV still works.');
   };
@@ -188,6 +256,7 @@ export default function App() {
     saveOriginal(pending.buffer);
     dispatch({ type: 'load', draft: pending.draft });
     setPending(null);
+    setShowStart(false);
     setTab('sups');
   };
 
@@ -232,10 +301,15 @@ export default function App() {
     }
   };
 
-  if (!draft || pending) {
+  if (!draft || pending || showStart) {
+    const orderNow = (draft?.roster.map((p) => p.sheetName) ?? settings.pickingOrder ?? []).join('\n');
     return (
       <>
-        <ImportScreen onFile={onFile} hasDraft={!!draft} onBack={() => setPending(null)} />
+        <ImportScreen onFile={onFile} onFusion={() => setFusionOpen(true)} hasDraft={!!draft}
+          onBack={() => { setPending(null); setShowStart(false); }} />
+        {fusionOpen && !pending && (
+          <FusionStartModal defaultOrder={orderNow} onBuild={buildFromFusion} onCancel={() => setFusionOpen(false)} />
+        )}
         {pending && (
           <PreviewModal
             draft={pending.draft}
@@ -286,6 +360,7 @@ export default function App() {
           <button onClick={() => setModal('coverage')} title="Check the draft against the Fusion Play game schedule">Coverage</button>
           <button onClick={() => setModal('settings')}>Settings</button>
           <button onClick={saveDraftFile} title="Download the whole draft as one file (Ctrl+S). Open it later or on another computer.">Save draft</button>
+          <button onClick={() => setShowStart(true)} title="Start next week's draft: from Fusion Play games or a director's sheet">New week</button>
           <label className="button" title="Open a saved draft (.json), or start over with a blank draft .xlsx">
             Open…
             <input type="file" accept=".xlsx,.json" hidden onChange={(e) => {
@@ -341,6 +416,7 @@ export default function App() {
             ]}
             stats={supStats}
             next={upNext(draft, supStats)}
+            onEditOrder={() => setModal('order')}
             unknown={unknownFor('sup', supStats)}
           />
         ) : (
@@ -355,6 +431,13 @@ export default function App() {
 
       {modal === 'settings' && (
         <SettingsModal draft={draft} settings={settings} onSettings={setSettings} dispatch={dispatch} onClose={() => setModal(null)} />
+      )}
+      {modal === 'order' && (
+        <PickingOrderModal
+          initial={draft.roster.map((p) => p.sheetName).join('\n')}
+          onSave={pasteOrder}
+          onClose={() => setModal(null)}
+        />
       )}
       {modal === 'coverage' && (
         <CoverageModal draft={draft} settings={settings} loaded={schedule} onLoaded={setSchedule}
@@ -386,7 +469,7 @@ function boxValue(draft: Draft | null, key: string): string {
   return draft.officials.find((o) => o.id === id)?.names[idx] ?? '';
 }
 
-function ImportScreen({ onFile, hasDraft, onBack }: { onFile: (f: File) => void; hasDraft: boolean; onBack: () => void }) {
+function ImportScreen({ onFile, onFusion, hasDraft, onBack }: { onFile: (f: File) => void; onFusion: () => void; hasDraft: boolean; onBack: () => void }) {
   const [over, setOver] = useState(false);
   return (
     <div className="import">
@@ -411,6 +494,10 @@ function ImportScreen({ onFile, hasDraft, onBack }: { onFile: (f: File) => void;
           if (f) onFile(f);
         }} />
       </label>
+      <div className="start-fusion">
+        <button className="primary" onClick={onFusion}>Start from Fusion Play games…</button>
+        <span className="muted">No director's sheet? Build the week's sup and ref shifts from the Fusion Play game export.</span>
+      </div>
       <p className="muted">
         Everything stays in this browser and is saved automatically. Nothing is uploaded.
         Use <strong>Save draft</strong> to keep a copy as a file (browser data can be cleared).

@@ -406,17 +406,30 @@ export function slotsFromGames(
       blocks.get(key)!.shifts.push(s);
     }
 
+  // Dates the file covers (first to last game). A draft date outside them (the file has only one week of a
+  // multi-week draft) copies that block's slot from the first covered date, so every week gets refs.
+  const times = schedule.games.map((g) => new Date(g.date.getFullYear(), g.date.getMonth(), g.date.getDate()).getTime());
+  const coveredFrom = times.length ? Math.min(...times) : 0;
+  const coveredTo = times.length ? Math.max(...times) : -1;
+  const covered = (d: Date) => d.getTime() >= coveredFrom && d.getTime() <= coveredTo;
+  let copied = 0;
+
   const used = new Set<Game>(); // games that landed in a block
   for (const b of blocks.values()) {
     const first = b.shifts[0];
     const perGame = refsFor(first, settings);
     const dates = draft.start ? datesForDay(draft, b.dayIndex, first.sport, year) : [];
+    const gamesOn = (date: Date) => schedule.games.filter(
+      (g) => g.date.toDateString() === date.toDateString() && startsIn(g, b.range) && sameSport(g, first, settings),
+    );
+    const template = dates.find(covered); // this block's first date that the file covers
     for (const date of dates) {
-      const games = schedule.games.filter(
-        (g) => g.date.toDateString() === date.toDateString() && startsIn(g, b.range) && sameSport(g, first, settings),
-      );
-      games.forEach((g) => used.add(g));
+      const inFile = covered(date);
+      if (!inFile && !template) continue;
+      const games = gamesOn(inFile ? date : template!);
+      if (inFile) games.forEach((g) => used.add(g));
       if (!games.length || perGame === 0) continue;
+      if (!inFile) copied++;
       // Games at once: the most games that start at the same time.
       const byStart = new Map<number, number>();
       for (const g of games) byStart.set(g.start, (byStart.get(g.start) ?? 0) + 1);
@@ -442,6 +455,12 @@ export function slotsFromGames(
 
   const boxes = slots.reduce((n, s) => n + s.names.length, 0);
   report.push(`${slots.length} official slot${slots.length === 1 ? '' : 's'} made, ${boxes} official shift${boxes === 1 ? '' : 's'} in all.`);
+  if (copied)
+    report.push(
+      `The file only has games from ${new Date(coveredFrom).getMonth() + 1}/${new Date(coveredFrom).getDate()} to ` +
+        `${new Date(coveredTo).getMonth() + 1}/${new Date(coveredTo).getDate()}, so ${copied} night${copied === 1 ? '' : 's'} in other weeks ` +
+        `copied the ref counts from the same night in that week. Load a file with every week's games for exact counts.`,
+    );
   // Games in the draft's dates that no sup shift covers: no slot was made for them.
   const draftDays = draftDateKeys(draft, year);
   const needsRefs = (g: Game) => (sportRuleForGame(g.sport, settings)?.refs ?? settings.officials.defaultCount) > 0;
