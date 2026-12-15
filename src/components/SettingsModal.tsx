@@ -39,7 +39,9 @@ export function SettingsModal({ draft, settings, onSettings, dispatch, onClose }
   const [tab, setTab] = useState<Tab>('general');
   // The body scrolls on its own (header and buttons stay put); a new tab starts at the top.
   const body = useRef<HTMLDivElement>(null);
-  useEffect(() => body.current?.scrollTo(0, 0), [tab]);
+  // Braces matter: newer browsers make scrollTo() return a Promise, and an effect that returns
+  // anything but a cleanup function crashes React (blank page).
+  useEffect(() => { body.current?.scrollTo(0, 0); }, [tab]);
   const set = (patch: Partial<Settings>) => onSettings({ ...settings, ...patch });
   return (
     <div className="modal-bg" onClick={onClose}>
