@@ -32,7 +32,7 @@ The README has user docs and a code map.
 - Name boxes are keyed `"<shiftId or officialSlotId>:<boxIndex>"`. `NavContext` (src/components/inputs.tsx)
   handles Enter/Tab focus movement and drag-and-drop (`setBoxes` reducer action = one undo step).
 - Presenter window = same page with `?present` (switch in main.tsx). Read-only; it re-reads localStorage on the
-  browser's `storage` event (`watchSaved`) and spots picks with `newPicks` (more than 2 changes at once = not a pick).
+  browser's `storage` event (`watchSaved`) and spots picks with `newPicks` (more than 2 changes at once = not a pick). The reducer also stores the last pick in `Draft.lastPicks`, so a presenter opened mid-draft shows it.
 - Roster: column R of the sheet ("Picking Order", optional "New Kids" header). `settings.rosterGroups` (default off)
   only changes the display (one "Supervisors" list vs Returners/New kids). Sups added in Settings are group `extra`,
   kept in `settings.extraSups`, re-added to each imported sheet by `carryOverSups` (roster.ts), and written under the
@@ -72,5 +72,7 @@ The README has user docs and a code map.
   slot per sup shift with `refs` boxes. Values (2026 history + user): BB 3, 7on7 FFB 3, OSOC 2, Softball 2,
   IN SOC 2, VB 2, 4on4 FFB 2, IWP 1, DB 0, self-officiated 0. Ref start = first game − `refLead` (15) but not
   before the sup start; `refLead` unset = with the sups (IWP). Matched real start times all week. New built-in rows reach existing browsers once (`sportsSeen` in storage.ts).
+  Saved rows from before `refLead` existed (IN SOC, FFB) get the built-in value once (`refLeadSeen`).
+  IWP: the pool fits at most 2 games at once, so 1 per game gives 2 refs on any night with 2 games (all of 11/15 week).
   W2W position list is hard-coded in `W2W_POSITIONS` (sports.ts).
 - The Settings "unexpected scroll" fix (label→div, internally scrolling modal) was not checked in a browser.

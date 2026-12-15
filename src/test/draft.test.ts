@@ -33,6 +33,9 @@ describe('warnings, hours and picks', async () => {
   h = reducer(h, { type: 'setName', shiftId: shiftId(h, 0, 2), slot: 0, value: 'Ced' });
   h = reducer(h, { type: 'setName', shiftId: shiftId(h, 0, 2), slot: 1, value: 'Bob' });
 
+  it('remembers the last pick for a presenter window opened later', () =>
+    expect(h.present!.lastPicks).toEqual([{ key: `${shiftId(h, 0, 2)}:1`, name: 'Bob' }]));
+
   it('flags the overlap and the unknown name', () => {
     const w = findWarnings(h.present!, settings);
     expect(w.filter((x) => x.kind === 'overlap')).toHaveLength(2);

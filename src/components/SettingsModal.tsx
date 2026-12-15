@@ -284,14 +284,17 @@ function Sports({ settings, set }: { settings: Settings; set: (p: Partial<Settin
 
       <h3>Building sup shifts from Fusion Play games</h3>
       <p className="muted">
-        Used by <strong>Start from Fusion Play games</strong>. Each night, a sport's shift starts "arrive" minutes before the
-        first game and ends "stay" minutes after the last game starts. A night longer than "split" hours becomes two shifts
-        (the second sup comes 15 minutes before their first game). Blank = arrive {DEFAULT_SUP_LEAD}, stay {DEFAULT_SUP_STAY},
-        1 sup, never split.
+        Used by <strong>Start from Fusion Play games</strong>. Each night, a sport's shift starts <strong>Arrive</strong> minutes
+        before the first game and ends <strong>Stay</strong> minutes after the last game starts.
+        <strong> Split:</strong> if that shift would be longer than this many hours, it becomes two shifts back to back. The games
+        are shared between them, and the second sup arrives 15 minutes before their own first game. Example: BB with split 4 and
+        games 6:00–10:00 → 5:30–8:00 and 7:45–11:00.
+        Grey text in an empty box is the value used when you leave it blank (arrive {DEFAULT_SUP_LEAD}, stay {DEFAULT_SUP_STAY},
+        1 sup, never split).
       </p>
       <table className="kv sports">
         <thead>
-          <tr><th>Sport</th><th>Building</th><th title="Sup shifts (rows) per time block">Sups at once</th><th>Arrive (min before 1st game)</th><th>Stay (min after last game starts)</th><th>Split if longer than (hours)</th></tr>
+          <tr><th>Sport</th><th>Building</th><th title="Sup shifts (rows) per time block">Sups at once</th><th>Arrive (min before 1st game)</th><th>Stay (min after last game starts)</th><th title="Blank = never split">Split into 2 shifts if longer than (hours)</th></tr>
         </thead>
         <tbody>
           {sports.map((r, i) => {
@@ -302,7 +305,7 @@ function Sports({ settings, set }: { settings: Settings; set: (p: Partial<Settin
             return (
               <tr key={r.id}>
                 <td>{r.label || <span className="muted">(no label)</span>}</td>
-                <td><input value={r.facility ?? ''} placeholder="e.g. AFC" onChange={(e) => setRow(i, { facility: e.target.value })} /></td>
+                <td><input value={r.facility ?? ''} placeholder="(blank)" onChange={(e) => setRow(i, { facility: e.target.value })} /></td>
                 <td>{num('supCount', '1')}</td>
                 <td>{num('supLead', String(DEFAULT_SUP_LEAD))}</td>
                 <td>{num('supStay', String(DEFAULT_SUP_STAY))}</td>

@@ -291,3 +291,6 @@ td.bad-pos { color: var(--warn); font-weight: 700; }
 @keyframes pres-pop { from { transform: translateY(0.6rem); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .pres-shift.fresh, .pres-latest .pop { animation: none; } }
 @media (max-width: 700px) { .pres-hero { grid-template-columns: 1fr; } }
+
+/* Settings → Sports: grey text in an empty number box is the value used when blank, not a saved value. */
+.sports input::placeholder { font-style: italic; opacity: 0.55; }

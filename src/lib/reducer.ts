@@ -1,6 +1,7 @@
 // All changes to the draft go through this reducer, which also keeps undo/redo history.
 import type { Draft, OfficialSlot, Person, Shift } from '../types';
 import { newId } from './parseWorkbook';
+import { newPicks } from './draft';
 
 export interface History {
   past: Draft[];
@@ -48,6 +49,10 @@ function commit(h: History, change: (d: Draft) => void): History {
   const next = structuredClone(h.present);
   change(next);
   if (JSON.stringify(next) === JSON.stringify(h.present)) return h; // nothing changed
+  // Remember the last pick (1 new name, or 2 for a drag-and-drop swap) so a presenter window opened
+  // later can show it. Bigger changes (pasting, re-syncing) aren't picks.
+  const picks = newPicks(h.present, next);
+  if (picks.length === 1 || picks.length === 2) next.lastPicks = picks;
   return { past: [...h.past, h.present].slice(-MAX_HISTORY), present: next, future: [] };
 }
 

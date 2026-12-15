@@ -139,8 +139,9 @@ export function ExportModal({ draft, settings, onSettings, onSkip, onOpenSetting
           )}
           {!haveW2WList && (
             <div className="alert">
-              Names can't be checked against WhenToWork yet. Load a WhenToWork schedule export in{' '}
-              <button className="link" onClick={onOpenSettings}>Settings → Roster &amp; names</button> once; the app remembers the employee list.
+              <strong>Spelling not checked:</strong> the app doesn't have WhenToWork's employee list in this browser yet, so a
+              misspelled name (which WhenToWork would import as Unassigned) gets no warning. Load any WhenToWork schedule export once in{' '}
+              <button className="link" onClick={onOpenSettings}>Settings → Roster &amp; names</button>; the app remembers the list.
             </div>
           )}
           {rosterMissing.length > 0 && (

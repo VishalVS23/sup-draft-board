@@ -153,6 +153,19 @@ describe('settings upgrade', () => {
     const s = withDefaults(JSON.parse(JSON.stringify(old)));
     expect(s.sports.find((r) => r.id === 'bb')).toMatchObject({ facility: 'AFC', supCount: 2, supLead: 30, supStay: 60, splitOver: 4 });
   });
+
+  it('IN SOC / FFB rows saved before "refs start" existed get 15 once; a blank set later stays blank', () => {
+    const old = withDefaults(null) as Partial<ReturnType<typeof withDefaults>>;
+    delete old.refLeadSeen;
+    for (const r of old.sports!) if (r.id === 'in-soc' || r.id === 'ffb-7on7') delete r.refLead;
+    const s = withDefaults(JSON.parse(JSON.stringify(old)));
+    expect(s.sports.find((r) => r.id === 'in-soc')?.refLead).toBe(15);
+    expect(s.sports.find((r) => r.id === 'ffb-7on7')?.refLead).toBe(15);
+    expect(s.sports.find((r) => r.id === 'iwp')?.refLead).toBeUndefined(); // IWP stays "with the sups"
+    // Later the user clears IN SOC on purpose: it stays blank.
+    delete s.sports.find((r) => r.id === 'in-soc')!.refLead;
+    expect(withDefaults(JSON.parse(JSON.stringify(s))).sports.find((r) => r.id === 'in-soc')?.refLead).toBeUndefined();
+  });
 });
 
 describe('fixes from the WhenToWork test run', async () => {

@@ -26,7 +26,8 @@ const QUEUE_SHOWN = 4;
 export function PresenterView() {
   const [draft, setDraft] = useState<Draft | null>(loadDraft);
   const [settings, setSettings] = useState<Settings>(loadSettings);
-  const [picks, setPicks] = useState<SeenPick[]>([]);
+  // Start with the draft's last pick, so a window opened mid-draft shows "Latest pick" right away.
+  const [picks, setPicks] = useState<SeenPick[]>(() => (loadDraft()?.lastPicks ?? []).map((p, i) => ({ ...p, n: -1 - i })));
   const counter = useRef(0);
   const prev = useRef(draft);
 

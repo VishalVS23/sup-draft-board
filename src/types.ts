@@ -113,6 +113,11 @@ export interface Draft {
    * whole Picking Order list in this order, instead of only adding "p" marks next to the names already there.
    */
   rosterRewrite?: boolean;
+  /**
+   * The last pick made (1 box, or 2 for a drag-and-drop swap), set by the reducer. Lets a presenter window
+   * opened mid-draft show "Latest pick" right away. Missing in drafts saved by older versions.
+   */
+  lastPicks?: { key: string; name: string }[];
 }
 
 export type W2WField =
@@ -201,6 +206,11 @@ export interface Settings {
    * in a later version is added to your list once; deleting it afterwards keeps it deleted.
    */
   sportsSeen?: string[];
+  /**
+   * True once saved sport rows were given the built-in "refs start" minutes. Rows saved before that field
+   * existed (IN SOC, FFB) had none, which means "with the sups". Filled in once; a blank you set later stays.
+   */
+  refLeadSeen?: boolean;
   /** Fallback WhenToWork positions for shifts whose sport isn't in the registry. */
   positions: { sup: string; official: string };
   /**

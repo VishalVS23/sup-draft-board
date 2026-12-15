@@ -14,7 +14,7 @@ export const DEFAULT_SETTINGS = defaultConfig as unknown as Settings;
 /** Fill in any settings missing from an older save / a partial config.json, and upgrade old shapes. */
 export function withDefaults(s: Partial<Settings> | null | undefined): Settings {
   const d = structuredClone(DEFAULT_SETTINGS);
-  if (!s) return { ...d, sportsSeen: d.sports.map((r) => r.id) };
+  if (!s) return { ...d, sportsSeen: d.sports.map((r) => r.id), refLeadSeen: true };
   const out: Settings = {
     ...d,
     ...s,
@@ -41,7 +41,7 @@ const OLD_PLACEHOLDER_COUNTS: Record<string, number> = { Basketball: 6, 'Flag Fo
 /** The built-in sport rows the first registry version shipped with. */
 const FIRST_BUILTIN_SPORTS = ['3v3', 'bvb', 'in-soc', 'ffb-7on7'];
 
-function migrateSports(s: Partial<Settings>, d: Settings): Pick<Settings, 'sports' | 'positions' | 'sportsSeen'> {
+function migrateSports(s: Partial<Settings>, d: Settings): Pick<Settings, 'sports' | 'positions' | 'sportsSeen' | 'refLeadSeen'> {
   // Old: positions = { sup: { default, bySport }, official: { default, bySport } }
   type OldRule = { default?: string; bySport?: Record<string, string> };
   const oldPos = s.positions as unknown as { sup?: OldRule | string; official?: OldRule | string } | undefined;
@@ -59,7 +59,11 @@ function migrateSports(s: Partial<Settings>, d: Settings): Pick<Settings, 'sport
 
   if (Array.isArray(s.sports)) {
     // Already the new shape: just make sure every row has every field.
-    const sports = s.sports.map((r, i) => ({
+    // Rows saved before "refs start" existed have no refLead. A built-in row then gets the built-in value,
+    // once (refLeadSeen). After that, a blank refLead is your choice ("with the sups") and stays blank.
+    const fillLead = (r: Partial<SportRule>) =>
+      !s.refLeadSeen && (r.refLead === null || r.refLead === undefined) ? { ...r, refLead: d.sports.find((b) => b.id === r.id)?.refLead } : r;
+    const sports = s.sports.map(fillLead).map((r, i) => ({
       id: String(r.id || `sport-${i + 1}`),
       label: String(r.label ?? ''),
       aliases: Array.isArray(r.aliases) ? r.aliases.map(String) : [],
@@ -76,7 +80,7 @@ function migrateSports(s: Partial<Settings>, d: Settings): Pick<Settings, 'sport
     for (const row of d.sports)
       if (!seen.has(row.id) && !sports.some((r) => r.id === row.id) && !matchSportText(row.label, { ...d, sports }))
         sports.push(structuredClone(row));
-    return { sports, positions, sportsSeen: d.sports.map((r) => r.id) };
+    return { sports, positions, sportsSeen: d.sports.map((r) => r.id), refLeadSeen: true };
   }
 
   // Old shape (or none): start from the built-in rows and fold the old per-sport tables in.
@@ -95,7 +99,7 @@ function migrateSports(s: Partial<Settings>, d: Settings): Pick<Settings, 'sport
     if (offRule.bySport?.[key]?.trim()) row.officialPosition = offRule.bySport[key].trim();
     if (key in counts) row.refs = Number(counts[key]) || 0;
   }
-  return { sports, positions, sportsSeen: d.sports.map((r) => r.id) };
+  return { sports, positions, sportsSeen: d.sports.map((r) => r.id), refLeadSeen: true };
 }
 
 /** The fields used to build sup shifts from Fusion Play games (see skeleton.ts). */
