@@ -2,7 +2,7 @@
 // Shapes copied from a real director sheet ("Sunday 11/15- Tuesday 12/8", "*No Games Monday, 11/23 - Sunday, 11/29").
 import { describe, expect, it } from 'vitest';
 import type { Draft, Shift } from '../types';
-import { datesForDay, onlyDates, weekCount } from '../lib/weeks';
+import { datesForDay, guessYear, onlyDates, weekCount } from '../lib/weeks';
 import { buildW2WRows } from '../lib/w2w';
 import { whoWorksWhen } from '../lib/summary';
 import { formatDate, parseTitleStart } from '../lib/time';
@@ -121,4 +121,11 @@ describe('building official slots from Fusion Play games', () => {
     const res = resyncSlots(withSlots, settings);
     expect(res.officials.map((o) => o.names.length)).toEqual([6, 3, 6, 2, 2]);
   });
+});
+
+describe('year from the title (sheets have no year)', () => {
+  const dec = new Date(2026, 11, 17); // a January draft opened in December
+  it('Sunday 1/17 opened in Dec 2026 → 2027', () => expect(guessYear({ month: 1, day: 17, dayIndex: 0 }, dec)).toBe(2027));
+  it('Sunday 11/15 opened in Dec 2026 → 2026', () => expect(guessYear({ month: 11, day: 15, dayIndex: 0 }, dec)).toBe(2026));
+  it('a weekday that fits no nearby year → null', () => expect(guessYear({ month: 1, day: 17, dayIndex: 3 }, dec)).toBeNull());
 });

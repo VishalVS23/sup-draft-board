@@ -27,9 +27,12 @@ export const W2W_POSITIONS: string[] = [
   'Volleyball Official', 'Volleyball Supervisor', 'Summer Orientation',
 ];
 
-/** Position names to check against: the loaded WhenToWork file's list, else the built-in list. */
+/**
+ * Position names to check against: the built-in list plus any from loaded WhenToWork files. (A WhenToWork
+ * export only lists positions someone worked that week, so e.g. "Cornhole Supervisor" can be missing from it.)
+ */
 export function knownPositionList(settings: Settings): string[] {
-  return settings.knownPositions.length ? settings.knownPositions : W2W_POSITIONS;
+  return [...new Set([...W2W_POSITIONS, ...settings.knownPositions])];
 }
 
 /** "  in  soc " -> "in soc" (case and extra spaces don't matter). */

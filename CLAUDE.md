@@ -47,6 +47,8 @@ The README has user docs and a code map.
   goes through the normal parseWorkbook + preview flow (and is the "blank sheet" sent to Matt). Ref slots are built
   from the same games. Picking order changes weekly (Matt decides): "Paste order" → `setRoster` + `Draft.rosterRewrite`
   (the Excel export rewrites column R). Checked on the real 11/15 file: BB/IWP all nights and Mon DB match Draft 8.
+- Year: sheets have none. Importing a sheet sets `settings.year` from the title's weekday + date (`guessYear`,
+  e.g. Sunday 1/17 → 2027 when opened in Dec 2026); otherwise `effectiveYear` = settings.year or this year.
 - Multi-week drafts (`src/lib/weeks.ts`): a title like "Sunday 11/15- Tuesday 12/8" repeats every pick weekly to
   the last date. `Draft.skip` holds no-games dates (read from a "No Games ..." sheet note, editable in Export).
   "(Only 12/4)" in a sport limits it to those dates. Used by the W2W CSV, "who works when" and coverage.

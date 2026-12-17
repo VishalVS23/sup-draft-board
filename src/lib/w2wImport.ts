@@ -100,8 +100,12 @@ export function applyW2WExport(data: W2WExportData, draft: Draft | null, setting
   const byFirst = (first: string) => all.filter((n) => firstNameOf(n).toLowerCase() === first.toLowerCase());
 
   next.knownPositions = [...new Set([...settings.knownPositions, ...data.positions])].sort();
-  next.w2wEmployees = [...all].sort(); // exported names are checked against these (Export window)
-  report.push(`Found ${all.length} employees and ${data.positions.length} position names.`);
+  // Names checked in the Export window. Added to the ones from earlier files: an export only lists people
+  // who had shifts in it, so loading a few different weeks builds up the whole staff.
+  const before = new Set(settings.w2wEmployees ?? []);
+  next.w2wEmployees = [...new Set([...before, ...all])].sort();
+  const newNames = next.w2wEmployees.length - before.size;
+  report.push(`Found ${all.length} employees (${newNames} new, ${next.w2wEmployees.length} known in all) and ${data.positions.length} position names.`);
 
   // Sups from the sheet
   for (const p of draft?.roster ?? []) {

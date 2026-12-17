@@ -15,6 +15,8 @@ import { refsFor, resyncSlots } from './lib/sports';
 import { download, loadDraft, loadOriginal, loadSettings, saveDraft, saveOriginal, saveSettings } from './lib/storage';
 import { draftFileName, makeDraftFile, readDraftFile } from './lib/draftFile';
 import { effectiveYear } from './lib/w2w';
+import { guessYear } from './lib/weeks';
+import { DAY_NAMES } from './lib/time';
 import { NavContext, groupLabel, type NavApi } from './components/inputs';
 import { SupGrid } from './components/SupGrid';
 import { OfficialsTab } from './components/OfficialsTab';
@@ -149,7 +151,14 @@ export default function App() {
     try {
       const buffer = await file.arrayBuffer();
       const res = await parseWorkbookBuffer(buffer.slice(0), file.name);
-      setSettings(carryOver(res.draft, res.notes, settings));
+      // Sheets don't say the year: take it from the title's weekday + date (see guessYear).
+      let next = settings;
+      const year = guessYear(res.draft.start, new Date());
+      if (year && year !== effectiveYear(settings)) {
+        next = { ...settings, year };
+        res.notes.push(`Year set to ${year} (${res.draft.start!.month}/${res.draft.start!.day} is a ${DAY_NAMES[res.draft.start!.dayIndex]} in ${year}). Change it in Settings if that's wrong.`);
+      }
+      setSettings(carryOver(res.draft, res.notes, next));
       setPending({ ...res, buffer });
     } catch (e) {
       const msg = (e as Error).message;

@@ -21,6 +21,21 @@ function toDate(month: number, day: number, draft: Draft, year: number): Date {
   return new Date(y, month - 1, day);
 }
 
+/**
+ * The year a sheet is for, from its title's first day and date ("Sunday 1/17" → 2027, the only nearby year
+ * where 1/17 is a Sunday). Sheets don't say the year, so without this a January draft made in December would
+ * export with this year's dates (already past). Checks last, this and next year and picks the one closest
+ * to today. Null when the weekday matches none (or the title has no date).
+ */
+export function guessYear(start: Draft['start'], today = new Date()): number | null {
+  if (!start) return null;
+  const now = today.getFullYear();
+  const fits = [now - 1, now, now + 1].filter((y) => new Date(y, start.month - 1, start.day).getDay() === start.dayIndex);
+  if (!fits.length) return null;
+  const away = (y: number) => Math.abs(new Date(y, start.month - 1, start.day).getTime() - today.getTime());
+  return fits.reduce((a, b) => (away(b) < away(a) ? b : a));
+}
+
 /** The last date in the title ("... - Tuesday 12/8"), or null if the title has only one date. */
 export function titleEnd(draft: Draft, year: number): Date | null {
   const all = [...draft.title.matchAll(/(\d{1,2})\/(\d{1,2})/g)];

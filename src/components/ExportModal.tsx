@@ -42,7 +42,7 @@ export function ExportModal({ draft, settings, onSettings, onSkip, onOpenSetting
     [draft, settings],
   );
   const isKnown = positionChecker(settings);
-  const listName = settings.knownPositions.length ? 'your WhenToWork file' : 'the built-in WhenToWork position list';
+  const listName = settings.knownPositions.length ? 'WhenToWork (built-in list + your WhenToWork files)' : 'the built-in WhenToWork position list';
   // Rows per position, e.g. "Indoor Soccer Official: 4", to sanity-check official counts at a glance.
   const byPosition = useMemo(() => {
     const m = new Map<string, number>();

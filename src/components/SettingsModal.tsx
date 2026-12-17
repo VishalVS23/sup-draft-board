@@ -249,7 +249,7 @@ function Sports({ settings, set }: { settings: Settings; set: (p: Partial<Settin
         A shift uses the row picked in its ✎ editor; otherwise the first row whose label or alias equals its sport text
         exactly (upper/lower case and extra spaces ignored, so "SOC" does not match "IN SOC").
         Positions must match WhenToWork exactly: names not in{' '}
-        {settings.knownPositions.length ? 'your loaded WhenToWork file' : 'the built-in WhenToWork list'} are outlined orange.
+        {settings.knownPositions.length ? 'the built-in WhenToWork list or your loaded WhenToWork files' : 'the built-in WhenToWork list'} are outlined orange.
         A blank position uses the default below.
       </p>
       {dups.length > 0 && (

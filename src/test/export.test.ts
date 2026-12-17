@@ -141,6 +141,13 @@ describe('reading a WhenToWork schedule export', async () => {
     expect(settings.knownPositions).toEqual(['BB Official', 'FFB Official', 'IM Supervisor']);
   });
 
+  it('a second WhenToWork file adds to the known names instead of replacing them', () => {
+    const s = { ...testSettings(), w2wEmployees: ['Piper Kingsley'] };
+    const { settings } = applyW2WExport(readW2WExport(csv), h.present!, s);
+    expect(settings.w2wEmployees).toContain('Piper Kingsley');
+    expect(settings.w2wEmployees).toContain('Maya Lopez');
+  });
+
   it('reads the real export layout: Employee Name / Position Name, not the ID columns', () => {
     // Header copied from a real WhenToWork export; names made up.
     const real = [
