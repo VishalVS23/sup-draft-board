@@ -10,6 +10,7 @@ import {
 } from './lib/draft';
 import { carryOverSups, fullNameFor, knownSups, matchOrder, parseOrderList, peopleFromNames, resolvePerson, suggest } from './lib/roster';
 import { buildSkeleton } from './lib/skeleton';
+import { autoPick } from './lib/autopick';
 import { skeletonWorkbook } from './lib/skeletonSheet';
 import { refsFor, resyncSlots } from './lib/sports';
 import { download, loadDraft, loadOriginal, loadSettings, saveDraft, saveOriginal, saveSettings } from './lib/storage';
@@ -262,6 +263,20 @@ export default function App() {
     if (!opened.original) alert('This saved draft has no original Excel file, so "Completed Excel" export won\'t work until you import the .xlsx again. The WhenToWork CSV still works.');
   };
 
+  // ---- Auto-pick (lib/autopick.ts): fill every empty sup box down the picking order. One undo step. ----
+  const runAutoPick = () => {
+    if (!draft) return;
+    const { changes, left } = autoPick(draft, settings);
+    if (!changes.length) {
+      alert(left ? 'Nobody on the picking order can take the open shifts (they would clash).' : 'Every sup shift already has a name.');
+      return;
+    }
+    if (!confirm(`Auto-pick fills ${changes.length} empty sup box${changes.length === 1 ? '' : 'es'}, going down the picking order one round at a time ` +
+      `(random shift each pick, no clashes; back-to-back doubles allowed).\n\nCtrl+Z (Undo) takes it all back.`)) return;
+    dispatch({ type: 'setBoxes', changes });
+    if (left) alert(`${left} box${left === 1 ? '' : 'es'} left empty: nobody left could take ${left === 1 ? 'it' : 'them'} without a clash.`);
+  };
+
   // ---- Presenter window (share it on Zoom; it follows this window's autosave) ----
   const openPresenter = () => {
     // Same page with "?present". The name 'supPresenter' reuses the window if it's already open.
@@ -377,6 +392,7 @@ export default function App() {
           <button onClick={() => setSettings({ ...settings, fontSize: Math.max(12, settings.fontSize - 2) })} title="Smaller text">A−</button>
           <button onClick={() => setSettings({ ...settings, fontSize: Math.min(28, settings.fontSize + 2) })} title="Bigger text">A+</button>
           <button onClick={() => setSettings({ ...settings, theme: dark ? 'light' : 'dark' })} title={dark ? 'Light mode' : 'Dark mode'}>{dark ? '☀' : '☾'}</button>
+          <button onClick={runAutoPick} title="Fill every empty sup shift automatically, down the picking order (for a demo or test run). Undo takes it back.">Auto-pick</button>
           <button onClick={openPresenter} title="Open a big, clean board in its own window to share on Zoom. It updates live as you type here.">Present</button>
           <button onClick={() => setModal('coverage')} title="Check the draft against the Fusion Play game schedule">Coverage</button>
           <button onClick={() => setModal('settings')}>Settings</button>

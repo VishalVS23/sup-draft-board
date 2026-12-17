@@ -43,6 +43,8 @@ The README has user docs and a code map.
   (real W2W doubles are 5:45-8:00 then 7:45-11:00).
   WhenToWork makes you override overlapping shifts, so the W2W CSV (`adjustDoubles` in w2w.ts) starts that person's
   later shift when the first ends (8:00 - 11:00). Only their row; the draft/Excel keep 7:45. Listed in Export.
+- Auto-pick button (`src/lib/autopick.ts`): fills empty sup boxes round by round down the picking order, random shift
+  each pick, no clashes (`clashes` in draft.ts, shared with findWarnings). One `setBoxes` = one undo step.
 - Days with added/deleted shifts get their Excel block rewritten. Otherwise cells are edited in place. Changes = yellow FFFF00.
 
 - Start from Fusion Play (decided 2026-12-15, replaces needing the director's sheet): `skeleton.ts` builds sup

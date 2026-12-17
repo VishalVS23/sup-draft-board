@@ -153,8 +153,14 @@ const label = (a: Assignment) => (a.role === 'sup' ? `#${a.number}` : `official 
  * less = a double, not a clash.
  */
 export const DOUBLE_OVERLAP = 15;
-const sameBuilding = (a: Assignment, b: Assignment) => a.facility.trim().toLowerCase() === b.facility.trim().toLowerCase();
+const sameBuilding = (a: { facility: string }, b: { facility: string }) => a.facility.trim().toLowerCase() === b.facility.trim().toLowerCase();
 const overlapMinutes = (a: TimeRange, b: TimeRange) => Math.min(a.end, b.end) - Math.max(a.start, b.start);
+
+/** Can one person NOT work both of these (same day)? Overlapping = yes, unless it's a back-to-back double. */
+export function clashes(a: { range: TimeRange; facility: string }, b: { range: TimeRange; facility: string }): boolean {
+  if (!overlaps(a.range, b.range)) return false;
+  return !(sameBuilding(a, b) && overlapMinutes(a.range, b.range) <= DOUBLE_OVERLAP);
+}
 
 /** Warnings never block anything; they are just shown. */
 export function findWarnings(draft: Draft, settings: Settings): Warning[] {
@@ -176,9 +182,8 @@ export function findWarnings(draft: Draft, settings: Settings): Warning[] {
     for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j];
       if (a.who !== b.who || a.dayIndex !== b.dayIndex || !a.range || !b.range) continue;
-      if (!overlaps(a.range, b.range)) continue;
-      // A back-to-back double in the same building (see DOUBLE_OVERLAP) is fine. The same box twice never is.
-      if (a.shiftId !== b.shiftId && sameBuilding(a, b) && overlapMinutes(a.range, b.range) <= DOUBLE_OVERLAP) continue;
+      // A back-to-back double in the same building (see clashes) is fine. The same shift twice never is.
+      if (a.shiftId === b.shiftId ? !overlaps(a.range, b.range) : !clashes({ range: a.range, facility: a.facility }, { range: b.range, facility: b.facility })) continue;
       const name = a.person?.short ?? a.text;
       const msg = a.shiftId === b.shiftId
         ? `${label(a)}: ${name} is in two boxes`

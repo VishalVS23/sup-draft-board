@@ -126,6 +126,11 @@ the title, and the picking order. Check that every shift is there, fix the year 
 - Empty boxes are exported as **open shifts** (unassigned in WhenToWork). That gives you the skeleton
   of ref shifts to fill in later. You can turn this off in the Export window or in Settings.
 
+### Auto-pick (demo / test run)
+Click **Auto-pick** in the top bar to fill every empty sup shift automatically: round by round down the picking
+order, each person takes a random shift they can work (no clashes; back-to-back doubles are allowed).
+One **Undo** (Ctrl+Z) takes it all back. Handy for showing the app or testing the exports.
+
 ### Presenter window (for Zoom)
 Click **Present** in the top bar. A second window opens with a big, clean, read-only board: **On the clock**
 (the next person in picking order with no shift, and the few after them), the **Latest pick** (name, shift #,
@@ -261,6 +266,7 @@ are left out of the Excel file (with a warning). They are still in the WhenToWor
 | `src/lib/weeks.ts` | Which dates each shift happens on (multi-week drafts, no-games dates, "(Only 12/4)") |
 | `src/lib/storage.ts` | Autosave + downloads |
 | `src/lib/draftFile.ts` | Saved draft files (draft + original .xlsx + settings in one .json) |
+| `src/lib/autopick.ts` | Auto-pick: fills empty sup boxes down the picking order, no clashes |
 | `src/components/PresenterView.tsx` | The presenter window (`?present`); follows the autosave via `watchSaved` |
 | `src/components/*` | The screens (grid, officials, sidebar, settings, export, coverage) |
 | `src/test/*` | Unit tests (`fixture.ts` builds a fake draft workbook) |
