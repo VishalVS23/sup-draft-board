@@ -39,6 +39,10 @@ The README has user docs and a code map.
   Picking Order list (yellow) by the Excel export.
 - Coverage check (`src/lib/coverage.ts`, Coverage button): read-only comparison of a Fusion Play schedule with the draft.
 - Sup shift numbers are always computed 1..N across the week (`shiftNumbers`), never stored.
+- Overlap warnings (`findWarnings`): same building + overlap of 15 min or less = a back-to-back double, not red
+  (real W2W doubles are 5:45-8:00 then 7:45-11:00).
+  WhenToWork makes you override overlapping shifts, so the W2W CSV (`adjustDoubles` in w2w.ts) starts that person's
+  later shift when the first ends (8:00 - 11:00). Only their row; the draft/Excel keep 7:45. Listed in Export.
 - Days with added/deleted shifts get their Excel block rewritten. Otherwise cells are edited in place. Changes = yellow FFFF00.
 
 - Start from Fusion Play (decided 2026-12-15, replaces needing the director's sheet): `skeleton.ts` builds sup

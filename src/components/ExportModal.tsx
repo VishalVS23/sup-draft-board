@@ -28,7 +28,11 @@ export function ExportModal({ draft, settings, onSettings, onSkip, onOpenSetting
   const year = effectiveYear(settings);
   const weeks = weekCount(draft, year);
   const end = titleEnd(draft, year);
-  const rows = useMemo(() => buildW2WRows(draft, settings), [draft, settings]);
+  // `doubles` = back-to-back doubles whose later shift starts when the first ends in the CSV (see adjustDoubles).
+  const { rows, doubles } = useMemo(() => {
+    const notes: string[] = [];
+    return { rows: buildW2WRows(draft, settings, undefined, notes), doubles: notes };
+  }, [draft, settings]);
   const missing = useMemo(() => missingW2WNames(draft, settings), [draft, settings]);
   const badPositions = useMemo(() => unknownPositions(rows, settings), [rows, settings]);
   const noSport = useMemo(() => unmatchedSports(draft, settings), [draft, settings]);
@@ -142,6 +146,13 @@ export function ExportModal({ draft, settings, onSettings, onSkip, onOpenSetting
               <strong>Spelling not checked:</strong> the app doesn't have WhenToWork's employee list in this browser yet, so a
               misspelled name (which WhenToWork would import as Unassigned) gets no warning. Load any WhenToWork schedule export once in{' '}
               <button className="link" onClick={onOpenSettings}>Settings → Roster &amp; names</button>; the app remembers the list.
+            </div>
+          )}
+          {doubles.length > 0 && (
+            <div className="alert info">
+              <strong>Doubles adjusted</strong> (WhenToWork won't accept overlapping shifts for one person, so the later shift
+              starts when the first ends; the draft and Excel keep the real times):
+              <ul className="notes">{doubles.map((d) => <li key={d}>{d}</li>)}</ul>
             </div>
           )}
           {rosterMissing.length > 0 && (

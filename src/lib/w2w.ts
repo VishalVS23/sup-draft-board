@@ -1,7 +1,7 @@
 // WhenToWork import CSV: ONE ROW PER PERSON PER SHIFT, sups and officials together.
 // Empty official boxes can be exported as open (unassigned) shifts.
 import type { Draft, Settings, W2WColumn, W2WField } from '../types';
-import { assignments, fillTemplate, officialNumbers, shiftNumbers, slotRange, sortedOfficials } from './draft';
+import { DOUBLE_OVERLAP, assignments, fillTemplate, officialNumbers, shiftNumbers, slotRange, sortedOfficials } from './draft';
 import { knownPositionList, positionFor, sportCode } from './sports';
 import { DAY_NAMES, formatDate, formatTime, hoursOf, parseTimeRange, type TimeRange } from './time';
 import { datesForDay, slotDates, titleEnd } from './weeks';
@@ -16,11 +16,17 @@ export function effectiveYear(settings: Settings): number {
 /**
  * Build every import row: sup rows (in shift order), then official rows (by day/time).
  * `week` = only dates in that range (WhenToWork's upload only fills the week on screen, so one file per week).
+ * Back-to-back doubles are adjusted so they don't overlap (see adjustDoubles); `notes` collects what changed.
  */
-export function buildW2WRows(draft: Draft, settings: Settings, week?: { from: Date; to: Date }): W2WRow[] {
+export function buildW2WRows(draft: Draft, settings: Settings, week?: { from: Date; to: Date }, notes?: string[]): W2WRow[] {
   const year = effectiveYear(settings);
   const list = assignments(draft, settings);
   const rows: W2WRow[] = [];
+  const ranges = new Map<W2WRow, TimeRange>(); // each row's times in minutes, for adjustDoubles
+  const add = (row: W2WRow, range: TimeRange | null) => {
+    rows.push(row);
+    if (range) ranges.set(row, range);
+  };
   const { w2w } = settings;
 
   /**
@@ -53,24 +59,26 @@ export function buildW2WRows(draft: Draft, settings: Settings, week?: { from: Da
   const nums = shiftNumbers(draft);
   for (const day of draft.days)
     for (const shift of day.shifts) {
+      const range = parseTimeRange(shift.time, settings.assumePM);
       const { vals, rows: dated } = base(
-        day.dayIndex, parseTimeRange(shift.time, settings.assumePM), shift, shift.facility, String(nums.get(shift.id)),
+        day.dayIndex, range, shift, shift.facility, String(nums.get(shift.id)),
         draft.start ? datesForDay(draft, day.dayIndex, shift.sport, year) : [],
       );
       for (const row of dated)
         for (const a of list.filter((x) => x.role === 'sup' && x.shiftId === shift.id))
-          rows.push({
+          add({
             ...row, employee: employeeOf(a), role: 'Supervisor',
             position: positionFor('sup', shift, settings),
             description: fillTemplate(w2w.supDescription, vals),
-          });
+          }, range);
     }
 
   // Officials: 1 row per box on each date (filled boxes = named, empty boxes = open shift if enabled).
   const onums = officialNumbers(draft, settings);
   for (const o of sortedOfficials(draft, settings)) {
+    const range = slotRange(o, settings);
     const { vals, rows: dated } = base(
-      o.dayIndex, slotRange(o, settings), o, o.facility, onums.get(o.id)!, draft.start ? slotDates(draft, o, year) : [],
+      o.dayIndex, range, o, o.facility, onums.get(o.id)!, draft.start ? slotDates(draft, o, year) : [],
     );
     for (const row of dated) {
       const common = {
@@ -80,12 +88,49 @@ export function buildW2WRows(draft: Draft, settings: Settings, week?: { from: Da
       };
       o.names.forEach((raw, slot) => {
         const a = list.find((x) => x.role === 'official' && x.shiftId === o.id && x.slot === slot);
-        if (a) rows.push({ ...common, employee: employeeOf(a) });
-        else if (!raw.trim() && settings.officials.exportOpenSlots) rows.push({ ...common, employee: settings.officials.openEmployee });
+        if (a) add({ ...common, employee: employeeOf(a) }, range);
+        else if (!raw.trim() && settings.officials.exportOpenSlots) add({ ...common, employee: settings.officials.openEmployee }, range);
       });
     }
   }
+  adjustDoubles(rows, ranges, w2w.timeFormat, notes);
   return rows;
+}
+
+/**
+ * WhenToWork refuses (or asks you to override) shifts that overlap for one person. A back-to-back double
+ * (BB 5:30 - 8:00 then 7:45 - 11:00, same building) overlaps only by the 15-minute handoff, so the later
+ * shift starts when the earlier one ends: 8:00 - 11:00. Only that person's row changes; the other sup on
+ * the 7:45 shift keeps 7:45, and the draft and Excel sheet keep 7:45 too.
+ */
+function adjustDoubles(rows: W2WRow[], ranges: Map<W2WRow, TimeRange>, timeFormat: string, notes?: string[]) {
+  const groups = new Map<string, W2WRow[]>(); // one person on one date
+  for (const r of rows) {
+    if (!r.employee.trim() || !ranges.has(r)) continue;
+    const key = `${r.employee.trim().toLowerCase()}|${r.date}|${r.day}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(r);
+  }
+  const seen = new Set<string>();
+  for (const group of groups.values()) {
+    group.sort((a, b) => ranges.get(a)!.start - ranges.get(b)!.start);
+    for (let i = 1; i < group.length; i++) {
+      const before = ranges.get(group[i - 1])!, row = group[i], r = ranges.get(row)!;
+      const overlap = before.end - r.start;
+      const sameBuilding = group[i - 1].facility.trim().toLowerCase() === row.facility.trim().toLowerCase();
+      if (overlap <= 0 || overlap > DOUBLE_OVERLAP || !sameBuilding || before.end >= r.end) continue;
+      const moved = { start: before.end, end: r.end };
+      ranges.set(row, moved);
+      row.start = formatTime(moved.start, timeFormat);
+      row.hours = String(hoursOf(moved));
+      // A double repeats every week of a multi-week draft: one note per person and shift.
+      const note = `${row.employee}: ${row.day.slice(0, 3)} ${row.role === 'Official' ? 'official ' : ''}#${row.number} starts ${formatTime(moved.start, 'h:mm A')} instead of ${formatTime(r.start, 'h:mm A')}`;
+      if (notes && !seen.has(note)) {
+        seen.add(note);
+        notes.push(note);
+      }
+    }
+  }
 }
 
 /** Drafted names with no WhenToWork name mapping (listed before export). */

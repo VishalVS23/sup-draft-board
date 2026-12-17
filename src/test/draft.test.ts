@@ -4,6 +4,7 @@ import { findWarnings, personStats, assignments, supCellText, pickQueue, newPick
 import { reducer, type History } from '../lib/reducer';
 import { buildFixture, testSettings } from './fixture';
 import { carryOverSups } from '../lib/roster';
+import { buildW2WRows } from '../lib/w2w';
 
 async function fresh(): Promise<History> {
   const { draft } = await parseWorkbookBuffer(await buildFixture(), 'x.xlsx');
@@ -118,5 +119,55 @@ describe('supervisors added in Settings carry over to the next import', async ()
     h = reducer(h, { type: 'removePerson', id: 'alex' });
     h = reducer(h, { type: 'removePerson', id: 'cedrick' }); // from the sheet: kept
     expect(h.present!.roster.map((p) => p.short)).toEqual(['Cedrick', 'Maya', 'Jordan', 'Priya', 'Sam']);
+  });
+});
+
+describe('back-to-back doubles', async () => {
+  const settings = testSettings();
+  const base = await fresh();
+  // Two Monday shifts for the same person, like BB 5:30 - 8:00 then 7:45 - 11:00.
+  const setUp = (t2: string, fac2: string) => {
+    let h = base;
+    const a = shiftId(h, 1, 0), b = shiftId(h, 1, 1);
+    for (const [id, time, fac] of [[a, '5:30 - 8:00', 'AFC'], [b, t2, fac2]] as const) {
+      h = reducer(h, { type: 'editField', shiftId: id, field: 'time', value: time });
+      h = reducer(h, { type: 'editField', shiftId: id, field: 'facility', value: fac });
+      h = reducer(h, { type: 'setName', shiftId: id, slot: 0, value: 'Cedrick' });
+    }
+    return findWarnings(h.present!, settings).filter((w) => w.kind === 'overlap');
+  };
+  it('15-minute handoff in the same building is a double, not a clash', () => expect(setUp('7:45 - 11:00', 'AFC')).toHaveLength(0));
+  it('the same 15 minutes in another building is a clash', () => expect(setUp('7:45 - 11:00', 'SRC')).toHaveLength(2));
+  it('a bigger overlap is a clash', () => expect(setUp('6:45 - 9:45', 'AFC')).toHaveLength(2));
+
+  // The WhenToWork CSV: the double's later shift starts when the first ends; others on that shift keep 7:45.
+  const csvFor = (t2: string, fac2: string, partner = '') => {
+    let h = base;
+    const a = shiftId(h, 1, 0), b = shiftId(h, 1, 1);
+    for (const [id, time, fac] of [[a, '5:30 - 8:00', 'AFC'], [b, t2, fac2]] as const) {
+      h = reducer(h, { type: 'editField', shiftId: id, field: 'time', value: time });
+      h = reducer(h, { type: 'editField', shiftId: id, field: 'facility', value: fac });
+      h = reducer(h, { type: 'setName', shiftId: id, slot: 0, value: 'Cedrick' });
+    }
+    if (partner) {
+      h = reducer(h, { type: 'setSecond', shiftId: b, on: true });
+      h = reducer(h, { type: 'setName', shiftId: b, slot: 1, value: partner });
+    }
+    const notes: string[] = [];
+    const rows = buildW2WRows(h.present!, { ...settings, officials: { ...settings.officials, exportOpenSlots: false } }, undefined, notes);
+    const times = (who: RegExp) => rows.filter((r) => who.test(r.employee) && r.day === 'Monday').map((r) => `${r.start}-${r.end}`);
+    return { ced: times(/ced/i), partner: partner ? times(new RegExp(partner, 'i')) : [], notes };
+  };
+  it('CSV: the double starts at 8:00, its partner keeps 7:45', () => {
+    const r = csvFor('7:45 - 11:00', 'AFC', 'Priya');
+    expect(r.ced).toEqual(['5:30 PM-8:00 PM', '8:00 PM-11:00 PM']);
+    expect(r.partner).toEqual(['7:45 PM-11:00 PM']);
+    expect(r.notes).toHaveLength(1);
+    expect(r.notes[0]).toMatch(/Mon #\d+ starts 8:00 PM instead of 7:45 PM/);
+  });
+  it('CSV: a real clash (other building) is left alone', () => {
+    const r = csvFor('7:45 - 11:00', 'SRC');
+    expect(r.ced).toEqual(['5:30 PM-8:00 PM', '7:45 PM-11:00 PM']);
+    expect(r.notes).toEqual([]);
   });
 });

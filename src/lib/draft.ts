@@ -147,6 +147,15 @@ export interface Warning {
 
 const label = (a: Assignment) => (a.role === 'sup' ? `#${a.number}` : `official slot ${a.number}`);
 
+/**
+ * Back-to-back doubles are normal: BB 5:30 - 8:00 then 7:45 - 11:00 (the next sup comes 15 minutes early,
+ * and WhenToWork records real doubles exactly like that). Same building + overlap of this many minutes or
+ * less = a double, not a clash.
+ */
+export const DOUBLE_OVERLAP = 15;
+const sameBuilding = (a: Assignment, b: Assignment) => a.facility.trim().toLowerCase() === b.facility.trim().toLowerCase();
+const overlapMinutes = (a: TimeRange, b: TimeRange) => Math.min(a.end, b.end) - Math.max(a.start, b.start);
+
 /** Warnings never block anything; they are just shown. */
 export function findWarnings(draft: Draft, settings: Settings): Warning[] {
   const list = assignments(draft, settings);
@@ -168,6 +177,8 @@ export function findWarnings(draft: Draft, settings: Settings): Warning[] {
       const a = list[i], b = list[j];
       if (a.who !== b.who || a.dayIndex !== b.dayIndex || !a.range || !b.range) continue;
       if (!overlaps(a.range, b.range)) continue;
+      // A back-to-back double in the same building (see DOUBLE_OVERLAP) is fine. The same box twice never is.
+      if (a.shiftId !== b.shiftId && sameBuilding(a, b) && overlapMinutes(a.range, b.range) <= DOUBLE_OVERLAP) continue;
       const name = a.person?.short ?? a.text;
       const msg = a.shiftId === b.shiftId
         ? `${label(a)}: ${name} is in two boxes`
